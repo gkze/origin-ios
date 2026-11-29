@@ -1,0 +1,18 @@
+# Only the App Store Connect operations the TestFlight release path uses.
+generate:
+  - types
+  - client
+accessModifier: public
+namingStrategy: idiomatic
+filter:
+  operations:
+    - apps_getCollection
+    - bundleIds_getCollection
+    - bundleIds_profiles_getToManyRelated
+    - certificates_getCollection
+    - certificates_createInstance
+    - profiles_createInstance
+    - buildUploads_createInstance
+    - buildUploads_getInstance
+    - buildUploadFiles_createInstance
+    - buildUploadFiles_updateInstance

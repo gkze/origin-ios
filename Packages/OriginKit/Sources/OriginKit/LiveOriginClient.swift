@@ -42,7 +42,7 @@ public struct LiveOriginClient: OriginClient {
         let body = try await perform {
             try await api.originServiceListNamespaces(query: .init(pageToken: pageToken)).ok.body.json
         }
-        return try Page(body.namespaces, next: body.nextPageToken, transform: Namespace.init)
+        return try Page(body.namespaces ?? [], next: body.nextPageToken, transform: Namespace.init)
     }
 
     public func repositories(owner: String, pageToken: String?) async throws(OriginError) -> Page<Repository> {
@@ -50,7 +50,7 @@ public struct LiveOriginClient: OriginClient {
             try await api.originServiceListRepos(path: .init(ownerSlug: owner), query: .init(pageToken: pageToken))
                 .ok.body.json
         }
-        return try Page(body.repositories, next: body.nextPageToken, transform: Repository.init)
+        return try Page(body.repositories ?? [], next: body.nextPageToken, transform: Repository.init)
     }
 
     public func repository(_ repo: RepoRef) async throws(OriginError) -> Repository {
@@ -67,7 +67,7 @@ public struct LiveOriginClient: OriginClient {
                 query: .init(pageToken: pageToken)
             ).ok.body.json
         }
-        return try Page(body.branches, next: body.nextPageToken, transform: Branch.init)
+        return try Page(body.branches ?? [], next: body.nextPageToken, transform: Branch.init)
     }
 
     public func pullRequests(
@@ -86,7 +86,7 @@ public struct LiveOriginClient: OriginClient {
                 )
             ).ok.body.json
         }
-        return try Page(body.pullRequests, next: body.nextPageToken) { (wire) throws(OriginError) in
+        return try Page(body.pullRequests ?? [], next: body.nextPageToken) { wire throws(OriginError) in
             try PullRequest(wire, repo: repo)
         }
     }
@@ -111,7 +111,7 @@ public struct LiveOriginClient: OriginClient {
                 query: .init(pageToken: pageToken)
             ).ok.body.json
         }
-        return try Page(body.files, next: body.nextPageToken, transform: ChangedFile.init)
+        return try Page(body.files ?? [], next: body.nextPageToken, transform: ChangedFile.init)
     }
 
     public func reviews(_ repo: RepoRef, number: Int, pageToken: String?) async throws(OriginError) -> Page<Review> {
@@ -121,7 +121,7 @@ public struct LiveOriginClient: OriginClient {
                 query: .init(pageToken: pageToken)
             ).ok.body.json
         }
-        return try Page(body.reviews, next: body.nextPageToken, transform: Review.init)
+        return try Page(body.reviews ?? [], next: body.nextPageToken, transform: Review.init)
     }
 
     public func submitReview(
@@ -156,7 +156,7 @@ public struct LiveOriginClient: OriginClient {
                 query: .init(pageToken: pageToken)
             ).ok.body.json
         }
-        return try Page(body.comments, next: body.nextPageToken, transform: ReviewComment.init)
+        return try Page(body.comments ?? [], next: body.nextPageToken, transform: ReviewComment.init)
     }
 
     public func addComment(_ repo: RepoRef, number: Int, body commentBody: String) async throws(OriginError)
@@ -179,7 +179,7 @@ public struct LiveOriginClient: OriginClient {
                 query: .init(pageToken: pageToken)
             ).ok.body.json
         }
-        return try Page(body.checkRuns, next: body.nextPageToken, transform: CheckRun.init)
+        return try Page(body.checkRuns ?? [], next: body.nextPageToken, transform: CheckRun.init)
     }
 
     public func contents(_ repo: RepoRef, path: String, gitRef: String?) async throws(OriginError) -> RepoContent {

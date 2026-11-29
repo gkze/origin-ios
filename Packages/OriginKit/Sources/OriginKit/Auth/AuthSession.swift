@@ -13,7 +13,7 @@ public actor AuthSession {
     }
 
     /// Latest state, for one observer (the app's root model).
-    public nonisolated let stateUpdates: AsyncStream<State>
+    nonisolated public let stateUpdates: AsyncStream<State>
 
     private let continuation: AsyncStream<State>.Continuation
     private let store: any CredentialStore
@@ -75,8 +75,9 @@ public actor AuthSession {
         return try await renew(from: current).accessToken.rawValue
     }
 
-    /// Called after Origin rejects `rejected`. Renews unless another caller
-    /// already replaced that token.
+    /// Called after Origin rejects `rejected`.
+    ///
+    /// Renews unless another caller already replaced that token.
     public func renewAccessToken(rejected: String) async throws -> String {
         guard let current = credentials else { throw AuthError.signedOut }
         guard current.accessToken.rawValue == rejected else { return current.accessToken.rawValue }
@@ -100,9 +101,9 @@ public actor AuthSession {
         let tokens: TokenPair
         do {
             switch current.grant {
-            case let .browserLogin(refreshToken):
+            case .browserLogin(let refreshToken):
                 tokens = try await authAPI.refresh(refreshToken: refreshToken)
-            case let .apiKey(key):
+            case .apiKey(let key):
                 tokens = try await authAPI.exchangeAPIKey(key)
             }
         } catch CursorAuthAPI.Failure.rejected {
@@ -129,9 +130,10 @@ public actor AuthSession {
         publish()
     }
 
-    /// Drops refused credentials. If deleting the stored copy fails, the next
-    /// launch restores it and its first renewal is refused again, so the
-    /// refusal stays the error that callers see.
+    /// Drops refused credentials.
+    ///
+    /// If deleting the stored copy fails, the next launch restores it and its first renewal is
+    /// refused again, so the refusal stays the error that callers see.
     private func expire() {
         credentials = nil
         publish()

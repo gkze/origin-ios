@@ -26,9 +26,12 @@ public struct RcodesignSigner: AppSigner {
         throw ReleaseError.signing("rcodesign is not on PATH; install apple-codesign 0.29 or later")
     }
 
-    public func sign(app: URL, certificate: DistributionCertificate, key: DistributionKey, entitlements: Data) async throws {
+    public func sign(app: URL, certificate: DistributionCertificate, key: DistributionKey, entitlements: Data)
+        async throws
+    {
         let workspace = FileManager.default.temporaryDirectory.appending(path: "origin-release-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        try FileManager.default.createDirectory(
+            at: workspace, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: workspace) }
 
         let keyFile = workspace.appending(path: "key.pem")
@@ -39,7 +42,10 @@ public struct RcodesignSigner: AppSigner {
             (certificateFile, Data(certificate.pem.utf8)),
             (entitlementsFile, entitlements),
         ] {
-            guard FileManager.default.createFile(atPath: file.path, contents: contents, attributes: [.posixPermissions: 0o600]) else {
+            guard
+                FileManager.default.createFile(
+                    atPath: file.path, contents: contents, attributes: [.posixPermissions: 0o600])
+            else {
                 throw ReleaseError.signing("could not write \(file.lastPathComponent)")
             }
         }
@@ -84,7 +90,8 @@ public enum IPAPackager {
         defer { try? FileManager.default.removeItem(at: staging) }
         try FileManager.default.copyItem(at: app, to: payload.appending(path: app.lastPathComponent))
         if FileManager.default.fileExists(atPath: output.path) { try FileManager.default.removeItem(at: output) }
-        try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.zipItem(at: payload, to: output, shouldKeepParent: true, compressionMethod: .deflate)
     }
 }

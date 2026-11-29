@@ -78,7 +78,9 @@ public struct Branch: Identifiable, Hashable, Sendable {
     }
 }
 
-/// Who performed an action. Origin actors are users, apps, or service accounts.
+/// Who performed an action.
+///
+/// Origin actors are users, apps, or service accounts.
 public struct Actor: Hashable, Sendable {
     public enum Kind: Hashable, Sendable { case user, app, serviceAccount, unknown }
 
@@ -169,7 +171,9 @@ public struct ChangedFile: Identifiable, Hashable, Sendable {
     public let status: Status
     public let additions: Int
     public let deletions: Int
-    /// Unified-diff hunks for this file. `nil` for binary or oversized diffs.
+    /// Unified-diff hunks for this file.
+    ///
+    /// `nil` for binary or oversized diffs.
     public let patch: String?
     public var id: String { path }
 
@@ -279,7 +283,7 @@ public struct CheckRun: Identifiable, Hashable, Sendable {
 }
 
 public struct CheckSummary: Hashable, Sendable {
-    public enum Overall: Hashable, Sendable { case none, pending, success, failure }
+    public enum Overall: Hashable, Sendable { case noChecks, pending, success, failure }
 
     public let total: Int
     public let succeeded: Int
@@ -295,7 +299,7 @@ public struct CheckSummary: Hashable, Sendable {
 
     /// Any failure fails the commit; otherwise anything unfinished keeps it pending.
     public var overall: Overall {
-        if total == 0 { return .none }
+        if total == 0 { return .noChecks }
         if failed > 0 { return .failure }
         if pending > 0 { return .pending }
         return .success

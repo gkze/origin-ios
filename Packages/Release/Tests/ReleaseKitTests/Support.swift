@@ -26,6 +26,7 @@ struct RecordedRequest: Sendable {
 /// In-process App Store Connect: routes by method and path, records requests.
 final class StubAppStoreConnect: ClientTransport {
     typealias Route = @Sendable (RecordedRequest) throws -> (Int, String)?
+
     private let routes: [Route]
     private let log = Mutex<[RecordedRequest]>([])
 
@@ -43,7 +44,8 @@ final class StubAppStoreConnect: ClientTransport {
     ) async throws -> (HTTPResponse, HTTPBody?) {
         var data: Data?
         if let body { data = try await Data(collecting: body, upTo: 1024 * 1024) }
-        let recorded = RecordedRequest(method: request.method, path: request.path ?? "", headers: request.headerFields, body: data)
+        let recorded = RecordedRequest(
+            method: request.method, path: request.path ?? "", headers: request.headerFields, body: data)
         log.withLock { $0.append(recorded) }
         for route in routes {
             if let (status, json) = try route(recorded) {
@@ -79,7 +81,7 @@ func route(
 final class RecordingPartSender: PartSender {
     let received = Mutex<[(UploadPart, Data)]>([])
 
-    func send(_ part: UploadPart, body: Data) async throws {
+    func send(_ part: UploadPart, body: Data) async {
         received.withLock { $0.append((part, body)) }
     }
 }
@@ -87,10 +89,16 @@ final class RecordingPartSender: PartSender {
 final class RecordingSigner: AppSigner {
     let signed = Mutex<[(URL, String, Data)]>([])
 
-    func sign(app: URL, certificate: DistributionCertificate, key _: DistributionKey, entitlements: Data) async throws {
+    func sign(app: URL, certificate: DistributionCertificate, key _: DistributionKey, entitlements: Data) async {
         signed.withLock { $0.append((app, certificate.id, entitlements)) }
     }
 }
+
+/// Discards progress output.
+let quiet: @Sendable (String) -> Void = { _ in }
+
+/// Skips polling delays.
+let noDelay: @Sendable (Duration) async -> Void = { _ in }
 
 enum Fixtures {
     static let ascKeyPEM = P256.Signing.PrivateKey().pemRepresentation
@@ -123,29 +131,71 @@ enum Fixtures {
 
     static let links = #""links":{"self":"https://asc.test"}"#
 
+    /// A JSON:API document with `data` and the required `links`.
+    static func document(_ data: Any) -> String {
+        let object: [String: Any] = ["data": data, "links": ["self": "https://asc.test"]]
+        guard let json = try? JSONSerialization.data(withJSONObject: object, options: .sortedKeys),
+            let text = String(bytes: json, encoding: .utf8)
+        else { preconditionFailure("fixture is not JSON-serializable") }
+        return text
+    }
+
+    static func resource(_ type: String, _ id: String, _ attributes: [String: Any] = [:]) -> [String: Any] {
+        ["type": type, "id": id, "attributes": attributes]
+    }
+
     static func certificates(_ entries: [(id: String, content: String, expires: String)]) -> String {
-        let data = entries.map {
-            #"{"type":"certificates","id":"\#($0.id)","attributes":{"certificateType":"DISTRIBUTION","certificateContent":"\#($0.content)","expirationDate":"\#($0.expires)"}}"#
-        }
-        return #"{"data":[\#(data.joined(separator: ","))],\#(links)}"#
+        document(
+            entries.map { entry in
+                resource(
+                    "certificates",
+                    entry.id,
+                    [
+                        "certificateType": "DISTRIBUTION",
+                        "certificateContent": entry.content,
+                        "expirationDate": entry.expires,
+                    ]
+                )
+            }
+        )
     }
 
     static func bundleIDs(_ identifier: String, id: String = "BUNDLE1") -> String {
-        #"{"data":[{"type":"bundleIds","id":"\#(id)","attributes":{"identifier":"\#(identifier)","platform":"IOS"}}],\#(links)}"#
+        document([resource("bundleIds", id, ["identifier": identifier, "platform": "IOS"])])
     }
 
     static func apps(_ bundleID: String, id: String = "APP1") -> String {
-        #"{"data":[{"type":"apps","id":"\#(id)","attributes":{"bundleId":"\#(bundleID)"}}],\#(links)}"#
+        document([resource("apps", id, ["bundleId": bundleID])])
     }
 
     static func profiles(_ entries: [(name: String, state: String, content: String)]) -> String {
-        let data = entries.enumerated().map { index, entry in
-            #"{"type":"profiles","id":"P\#(index)","attributes":{"name":"\#(entry.name)","profileType":"IOS_APP_STORE","profileState":"\#(entry.state)","profileContent":"\#(entry.content)"}}"#
-        }
-        return #"{"data":[\#(data.joined(separator: ","))],\#(links)}"#
+        document(
+            entries.enumerated().map { index, entry in
+                resource(
+                    "profiles",
+                    "P\(index)",
+                    [
+                        "name": entry.name,
+                        "profileType": "IOS_APP_STORE",
+                        "profileState": entry.state,
+                        "profileContent": entry.content,
+                    ]
+                )
+            }
+        )
     }
 
     static func profile(name: String, content: String) -> String {
-        #"{"data":{"type":"profiles","id":"PNEW","attributes":{"name":"\#(name)","profileType":"IOS_APP_STORE","profileState":"ACTIVE","profileContent":"\#(content)"}},\#(links)}"#
+        document(
+            resource(
+                "profiles",
+                "PNEW",
+                ["name": name, "profileType": "IOS_APP_STORE", "profileState": "ACTIVE", "profileContent": content]
+            )
+        )
+    }
+
+    static func buildUpload(state: String, errors: [[String: String]] = []) -> String {
+        document(resource("buildUploads", "UP1", ["state": ["state": state, "errors": errors]]))
     }
 }

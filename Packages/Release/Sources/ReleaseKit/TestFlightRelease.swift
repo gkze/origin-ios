@@ -63,10 +63,12 @@ public struct TestFlightRelease: Sendable {
         let bundleResource = try await provisioner.bundleIDResource(bundleID)
         let appID = options.upload ? try await provisioner.appID(bundleID: bundleID) : nil
         let certificate = try await provisioner.distributionCertificate(for: distributionKey, now: now())
-        let profile = try await provisioner.appStoreProfile(bundleIDResource: bundleResource, certificateID: certificate.id)
+        let profile = try await provisioner.appStoreProfile(
+            bundleIDResource: bundleResource, certificateID: certificate.id)
 
         let staged = options.ipa.deletingLastPathComponent().appending(path: source.url.lastPathComponent)
-        try FileManager.default.createDirectory(at: staged.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: staged.deletingLastPathComponent(), withIntermediateDirectories: true)
         if FileManager.default.fileExists(atPath: staged.path) { try FileManager.default.removeItem(at: staged) }
         try FileManager.default.copyItem(at: source.url, to: staged)
         let app = try AppBundle(url: staged)
@@ -82,7 +84,8 @@ public struct TestFlightRelease: Sendable {
         log("Wrote \(options.ipa.path).")
 
         guard let appID else {
-            return Outcome(ipa: options.ipa, shortVersion: versions.shortVersion, version: versions.version, buildUploadID: nil)
+            return Outcome(
+                ipa: options.ipa, shortVersion: versions.shortVersion, version: versions.version, buildUploadID: nil)
         }
         let uploadID = try await uploader.upload(
             ipa: options.ipa,
@@ -91,6 +94,7 @@ public struct TestFlightRelease: Sendable {
             version: versions.version
         )
         try await uploader.waitForProcessing(buildUploadID: uploadID)
-        return Outcome(ipa: options.ipa, shortVersion: versions.shortVersion, version: versions.version, buildUploadID: uploadID)
+        return Outcome(
+            ipa: options.ipa, shortVersion: versions.shortVersion, version: versions.version, buildUploadID: uploadID)
     }
 }

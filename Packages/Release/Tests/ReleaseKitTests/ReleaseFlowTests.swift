@@ -2,10 +2,11 @@ import AppStoreConnectAPI
 import Crypto
 import Foundation
 import HTTPTypes
-@testable import ReleaseKit
 import Synchronization
 import Testing
 import ZIPFoundation
+
+@testable import ReleaseKit
 
 struct ProvisioningTests {
     @Test func picksTheCertificateMatchingTheDistributionKey() async throws {
@@ -33,10 +34,13 @@ struct ProvisioningTests {
     @Test func failsWhenNoCertificateMatches() async throws {
         let (key, _) = try Fixtures.distributionIdentity()
         let (_, other) = try Fixtures.distributionIdentity()
-        let asc = StubAppStoreConnect([route(.get, "/v1/certificates") { _ in Fixtures.certificates([("OTHER", other, "2099-01-01T00:00:00Z")]) }])
+        let asc = StubAppStoreConnect([
+            route(.get, "/v1/certificates") { _ in Fixtures.certificates([("OTHER", other, "2099-01-01T00:00:00Z")]) }
+        ])
 
         await #expect(throws: ReleaseError.noMatchingDistributionCertificate) {
-            _ = try await AppStoreProvisioner(api: asc.client(key: Fixtures.ascKey())).distributionCertificate(for: key, now: Date())
+            _ = try await AppStoreProvisioner(api: asc.client(key: Fixtures.ascKey())).distributionCertificate(
+                for: key, now: Date())
         }
     }
 
@@ -93,14 +97,17 @@ struct ProvisioningTests {
 
     @Test func surfacesAppleErrorDetails() async throws {
         let asc = StubAppStoreConnect([
-            route(.get, "/v1/apps", status: 401) { _ in #"{"errors":[{"title":"Unauthorized","detail":"Key revoked"}]}"# }
+            route(.get, "/v1/apps", status: 401) { _ in #"{"errors":[{"title":"Unauthorized","detail":"Key revoked"}]}"#
+            }
         ])
 
         await #expect(throws: (any Error).self) {
-            _ = try await AppStoreProvisioner(api: asc.client(key: Fixtures.ascKey())).appID(bundleID: "com.gkze.origin")
+            _ = try await AppStoreProvisioner(api: asc.client(key: Fixtures.ascKey())).appID(
+                bundleID: "com.gkze.origin")
         }
         do {
-            _ = try await AppStoreProvisioner(api: asc.client(key: Fixtures.ascKey())).appID(bundleID: "com.gkze.origin")
+            _ = try await AppStoreProvisioner(api: asc.client(key: Fixtures.ascKey())).appID(
+                bundleID: "com.gkze.origin")
         } catch {
             #expect(String(describing: error).contains("Key revoked"))
         }
@@ -161,7 +168,9 @@ struct TestFlightReleaseTests {
         let asc = StubAppStoreConnect([
             route(.get, "/v1/bundleIds") { _ in Fixtures.bundleIDs("com.gkze.origin") },
             route(.get, "/v1/apps") { _ in Fixtures.apps("com.gkze.origin") },
-            route(.get, "/v1/certificates") { _ in Fixtures.certificates([("CERT1", certificate, "2099-01-01T00:00:00Z")]) },
+            route(.get, "/v1/certificates") { _ in
+                Fixtures.certificates([("CERT1", certificate, "2099-01-01T00:00:00Z")])
+            },
             route(.get, "/v1/bundleIds/BUNDLE1/profiles") { _ in
                 Fixtures.profiles([(profileName, "ACTIVE", profileBytes.base64EncodedString())])
             },
@@ -169,8 +178,10 @@ struct TestFlightReleaseTests {
                 #"{"data":{"type":"buildUploads","id":"UP1"},\#(Fixtures.links)}"#
             },
             route(.post, "/v1/buildUploadFiles", status: 201) { request in
-                let attributes = try #require((try request.json()["data"] as? [String: Any])?["attributes"] as? [String: Any])
-                let size = try #require(attributes["fileSize"] as? Int64 ?? (attributes["fileSize"] as? Int).map(Int64.init))
+                let attributes = try #require(
+                    (try request.json()["data"] as? [String: Any])?["attributes"] as? [String: Any])
+                let size = try #require(
+                    attributes["fileSize"] as? Int64 ?? (attributes["fileSize"] as? Int).map(Int64.init))
                 uploadedSize.withLock { $0 = size }
                 let half = size / 2
                 return #"""
@@ -179,26 +190,29 @@ struct TestFlightReleaseTests {
                       {"method":"PUT","url":"https://upload.test/b","offset":\#(half),"length":\#(size - half)}]}},\#(Fixtures.links)}
                     """#
             },
-            route(.patch, "/v1/buildUploadFiles/F1") { _ in #"{"data":{"type":"buildUploadFiles","id":"F1"},\#(Fixtures.links)}"# },
+            route(.patch, "/v1/buildUploadFiles/F1") { _ in
+                #"{"data":{"type":"buildUploadFiles","id":"F1"},\#(Fixtures.links)}"#
+            },
             route(.get, "/v1/buildUploads/UP1") { _ in
                 let state = polls.withLock { count in
                     count += 1
                     return count == 1 ? "PROCESSING" : "COMPLETE"
                 }
-                return #"{"data":{"type":"buildUploads","id":"UP1","attributes":{"state":{"state":"\#(state)"}}},\#(Fixtures.links)}"#
+                return Fixtures.buildUpload(state: state)
             },
         ])
         let api = try asc.client(key: Fixtures.ascKey())
         let sender = RecordingPartSender()
         let signer = RecordingSigner()
-        let configuration = ReleaseConfiguration(apiKey: try Fixtures.ascKey(), teamID: "ABCDE12345", bundleID: "com.gkze.origin")
+        let configuration = ReleaseConfiguration(
+            apiKey: try Fixtures.ascKey(), teamID: "ABCDE12345", bundleID: "com.gkze.origin")
         let release = TestFlightRelease(
             configuration: configuration,
             distributionKey: key,
             provisioner: AppStoreProvisioner(api: api),
             signer: signer,
-            uploader: BuildUploader(api: api, sender: sender, sleep: { _ in }, log: { _ in }),
-            log: { _ in }
+            uploader: BuildUploader(api: api, sender: sender, sleep: noDelay, log: quiet),
+            log: quiet
         )
         let source = try makeApp(bundleID: "com.gkze.origin")
         let ipa = source.deletingLastPathComponent().appending(path: "dist/OriginApp.ipa")
@@ -207,7 +221,9 @@ struct TestFlightReleaseTests {
             .init(
                 app: source,
                 buildNumber: "7",
-                toolchain: ToolchainInfo(sdkVersion: "27.1", sdkName: "iphoneos27.1", sdkBuild: "23B74", xcode: "2710", xcodeBuild: "18B5065a"),
+                toolchain: ToolchainInfo(
+                    sdkVersion: "27.1", sdkName: "iphoneos27.1", sdkBuild: "23B74", xcode: "2710",
+                    xcodeBuild: "18B5065a"),
                 ipa: ipa,
                 upload: true
             )
@@ -227,32 +243,42 @@ struct TestFlightReleaseTests {
         let checksum = try #require((attributes["sourceFileChecksums"] as? [String: Any])?["file"] as? [String: Any])
         #expect(attributes["uploaded"] as? Bool == true)
         #expect(checksum["algorithm"] as? String == "MD5")
-        #expect(checksum["hash"] as? String == Insecure.MD5.hash(data: ipaData).map { String(format: "%02x", $0) }.joined())
+        #expect(
+            checksum["hash"] as? String == Insecure.MD5.hash(data: ipaData).map { String(format: "%02x", $0) }.joined())
 
         let archive = try Archive(url: ipa, accessMode: .read)
         var info = Data()
-        _ = try archive.extract(try #require(archive["Payload/OriginApp.app/Info.plist"])) { info.append($0) }
+        _ = try archive.extract(try #require(archive["Payload/OriginApp.app/Info.plist"])) { chunk in
+            info.append(chunk)
+        }
         let plist = try #require(try PropertyListSerialization.propertyList(from: info, format: nil) as? [String: Any])
         #expect(plist["CFBundleVersion"] as? String == "7")
         #expect(plist["DTXcode"] as? String == "2710")
         var embedded = Data()
-        _ = try archive.extract(try #require(archive["Payload/OriginApp.app/embedded.mobileprovision"])) { embedded.append($0) }
+        _ = try archive.extract(try #require(archive["Payload/OriginApp.app/embedded.mobileprovision"])) { chunk in
+            embedded.append(chunk)
+        }
         #expect(embedded == profileBytes)
 
-        let original = try PropertyListSerialization.propertyList(
-            from: Data(contentsOf: source.appending(path: "Info.plist")),
-            format: nil
-        ) as? [String: Any]
+        let original =
+            try PropertyListSerialization.propertyList(
+                from: Data(contentsOf: source.appending(path: "Info.plist")),
+                format: nil
+            ) as? [String: Any]
         #expect(original?["CFBundleVersion"] as? String == "1")
     }
 
     @Test func processingFailureReportsAppleErrors() async throws {
         let asc = StubAppStoreConnect([
             route(.get, "/v1/buildUploads/UP1") { _ in
-                #"{"data":{"type":"buildUploads","id":"UP1","attributes":{"state":{"state":"FAILED","errors":[{"code":"ITMS-90713","description":"Missing CFBundleIconName"}]}}},\#(Fixtures.links)}"#
+                Fixtures.buildUpload(
+                    state: "FAILED",
+                    errors: [["code": "ITMS-90713", "description": "Missing CFBundleIconName"]]
+                )
             }
         ])
-        let uploader = BuildUploader(api: try asc.client(key: Fixtures.ascKey()), sender: RecordingPartSender(), sleep: { _ in }, log: { _ in })
+        let uploader = BuildUploader(
+            api: try asc.client(key: Fixtures.ascKey()), sender: RecordingPartSender(), sleep: noDelay, log: quiet)
 
         await #expect(throws: ReleaseError.processingFailed(["ITMS-90713: Missing CFBundleIconName"])) {
             try await uploader.waitForProcessing(buildUploadID: "UP1")
@@ -261,9 +287,7 @@ struct TestFlightReleaseTests {
 
     @Test func processingWaitIsBounded() async throws {
         let asc = StubAppStoreConnect([
-            route(.get, "/v1/buildUploads/UP1") { _ in
-                #"{"data":{"type":"buildUploads","id":"UP1","attributes":{"state":{"state":"PROCESSING"}}},\#(Fixtures.links)}"#
-            }
+            route(.get, "/v1/buildUploads/UP1") { _ in Fixtures.buildUpload(state: "PROCESSING") }
         ])
         var polling = BuildUploader.Polling()
         polling.interval = .seconds(10)
@@ -272,8 +296,8 @@ struct TestFlightReleaseTests {
             api: try asc.client(key: Fixtures.ascKey()),
             sender: RecordingPartSender(),
             polling: polling,
-            sleep: { _ in },
-            log: { _ in }
+            sleep: noDelay,
+            log: quiet
         )
 
         await #expect(throws: ReleaseError.processingTimedOut(lastState: "PROCESSING")) {

@@ -17,8 +17,19 @@ public struct OriginEndpoints: Sendable, Equatable {
     }
 
     public static let production = Self(
-        apiServer: URL(string: "https://api.cursor.com")!,  // swiftlint:disable:this force_unwrapping
-        authServer: URL(string: "https://api2.cursor.sh")!,  // swiftlint:disable:this force_unwrapping
-        website: URL(string: "https://cursor.com")!  // swiftlint:disable:this force_unwrapping
+        apiServer: URL(literal: "https://api.cursor.com"),
+        authServer: URL(literal: "https://api2.cursor.sh"),
+        website: URL(literal: "https://cursor.com")
     )
+}
+
+extension URL {
+    /// A URL from a literal in source.
+    ///
+    /// An invalid literal is a programming error, so it stops the process rather than surfacing as
+    /// a runtime state.
+    init(literal: StaticString) {
+        guard let url = URL(string: "\(literal)") else { preconditionFailure("Invalid URL literal: \(literal)") }
+        self = url
+    }
 }

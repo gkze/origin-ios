@@ -110,7 +110,7 @@ struct LiveOriginClientTests {
 
         let content = try await client.contents(acmeRocket, path: "src/telemetry.ts", gitRef: "add-telemetry")
 
-        guard case let .file(file) = content else {
+        guard case .file(let file) = content else {
             Issue.record("expected a file, got \(content)")
             return
         }

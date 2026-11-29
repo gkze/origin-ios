@@ -2,7 +2,9 @@ import Foundation
 import OriginKit
 import Synchronization
 
-/// Scripted `OriginClient`. Unscripted operations fail with `notFound`.
+/// Scripted `OriginClient`.
+///
+/// Unscripted operations fail with `notFound`.
 final class FakeOriginClient: OriginClient {
     struct Script: Sendable {
         var pullRequest: @Sendable (Int) throws(OriginError) -> PullRequest = { _ throws(OriginError) in
@@ -10,8 +12,11 @@ final class FakeOriginClient: OriginClient {
         }
         var reviews: @Sendable () throws(OriginError) -> [Review] = { [] }
         var comments: @Sendable () throws(OriginError) -> [ReviewComment] = { [] }
-        var checkRuns: @Sendable (String) throws(OriginError) -> Page<CheckRun> = { _ in Page(items: [], nextPageToken: nil) }
-        var submitReview: @Sendable (ReviewVerdict, String) throws(OriginError) -> Review = { _, _ throws(OriginError) in
+        var checkRuns: @Sendable (String) throws(OriginError) -> Page<CheckRun> = { _ in
+            Page(items: [], nextPageToken: nil)
+        }
+        var submitReview: @Sendable (ReviewVerdict, String) throws(OriginError) -> Review = {
+            _, _ throws(OriginError) in
             throw .notFound(message: nil)
         }
         var addComment: @Sendable (String) throws(OriginError) -> ReviewComment = { _ throws(OriginError) in

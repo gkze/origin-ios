@@ -1,8 +1,8 @@
 public import AppStoreConnectAPI
 public import Foundation
 import SwiftASN1
-import _CryptoExtras
 import X509
+import _CryptoExtras
 
 public struct DistributionCertificate: Sendable, Equatable {
     public let id: String
@@ -13,10 +13,10 @@ public struct DistributionCertificate: Sendable, Equatable {
     }
 }
 
-/// Resolves the App Store signing assets for one bundle ID through the App
-/// Store Connect API. Lookups are read-only except for creating a missing
-/// App Store profile, which is idempotent: profiles are named after the
-/// certificate they embed, so re-runs reuse it.
+/// Resolves the App Store signing assets for one bundle ID through the App Store Connect API.
+///
+/// Lookups are read-only except for creating a missing App Store profile, which is idempotent:
+/// profiles are named after the certificate they embed, so re-runs reuse it.
 public struct AppStoreProvisioner: Sendable {
     private let api: any APIProtocol
 
@@ -69,17 +69,19 @@ public struct AppStoreProvisioner: Sendable {
         "origin-ios App Store \(certificateID)"
     }
 
-    /// An active App Store profile for the bundle ID embedding the
-    /// certificate, created if none exists yet. Returns the profile bytes.
+    /// An active App Store profile for the bundle ID embedding the certificate, created if none
+    /// exists yet.
+    ///
+    /// Returns the profile bytes.
     public func appStoreProfile(bundleIDResource: String, certificateID: String) async throws -> Data {
         let name = Self.profileName(certificateID: certificateID)
         let existing = try await api.bundleIdsProfilesGetToManyRelated(
             path: .init(id: bundleIDResource),
             query: .init(limit: 200)
         ).ok.body.json
-        if let profile = existing.data.first(where: {
-            $0.attributes?.name == name && $0.attributes?.profileType == .iosAppStore
-                && $0.attributes?.profileState == .active
+        if let profile = existing.data.first(where: { candidate in
+            candidate.attributes?.name == name && candidate.attributes?.profileType == .iosAppStore
+                && candidate.attributes?.profileState == .active
         }) {
             return try Self.content(of: profile.attributes?.profileContent, name: name)
         }
@@ -116,7 +118,8 @@ public struct AppStoreProvisioner: Sendable {
                 .init(
                     data: .init(
                         _type: .certificates,
-                        attributes: .init(csrContent: try csr.serializeAsPEM().pemString, certificateType: .distribution)
+                        attributes: .init(
+                            csrContent: try csr.serializeAsPEM().pemString, certificateType: .distribution)
                     )
                 )
             )

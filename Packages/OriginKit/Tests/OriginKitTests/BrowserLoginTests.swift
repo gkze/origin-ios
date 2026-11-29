@@ -10,7 +10,8 @@ struct BrowserLoginTests {
             116, 24, 223, 180, 151, 153, 224, 37, 79, 250, 96, 125, 216, 173, 187, 186, 22, 212, 37, 77, 105, 214,
             191, 240, 91, 88, 5, 88, 83, 132, 141, 121,
         ]
-        let request = BrowserLoginRequest(uuid: try #require(UUID(uuidString: "6F9619FF-8B86-D011-B42D-00C04FC964FF")), verifierBytes: bytes)
+        let request = BrowserLoginRequest(
+            uuid: try #require(UUID(uuidString: "6F9619FF-8B86-D011-B42D-00C04FC964FF")), verifierBytes: bytes)
 
         #expect(request.verifier == "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
         #expect(request.challenge == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
@@ -32,7 +33,9 @@ struct BrowserLoginTests {
     }
 
     @Test func randomRequestsAreUnique() {
-        #expect(BrowserLoginRequest.random() != BrowserLoginRequest.random())
+        let first = BrowserLoginRequest.random()
+        let second = BrowserLoginRequest.random()
+        #expect(first != second)
     }
 }
 
@@ -50,9 +53,11 @@ struct LoginPollerTests {
     @Test func returnsTokensOncePollingCompletes() async throws {
         let results = Mutex<[CursorAuthAPI.PollResult]>([.pending, .pending, .complete(tokens)])
         let sleeps = Mutex<[Duration]>([])
-        let poller = LoginPoller(sleep: { duration in sleeps.withLock { $0.append(duration) } }) { _ in
-            results.withLock { $0.removeFirst() }
-        }
+        let poller = LoginPoller(
+            sleep: { duration in sleeps.withLock { $0.append(duration) } },
+            poll: { _ in
+                results.withLock { $0.removeFirst() }
+            })
 
         #expect(try await poller.waitForLogin(request) == tokens)
         #expect(sleeps.withLock { $0 } == [.seconds(1), .milliseconds(1200)])
@@ -81,10 +86,13 @@ struct LoginPollerTests {
     @Test func givesUpAfterThreeConsecutiveErrors() async throws {
         struct Offline: Error {}
         let calls = Mutex(0)
-        let poller = LoginPoller(sleep: { _ in }) { _ in
-            calls.withLock { $0 += 1 }
-            throw Offline()
-        }
+        let poller = LoginPoller(
+            sleep: { _ in },
+            poll: { _ in
+                calls.withLock { $0 += 1 }
+                throw Offline()
+            }
+        )
 
         await #expect(throws: Offline.self) { _ = try await poller.waitForLogin(request) }
         #expect(calls.withLock { $0 } == 3)
@@ -96,7 +104,7 @@ struct LoginPollerTests {
             .failure(Offline()), .failure(Offline()), .success(.pending),
             .failure(Offline()), .failure(Offline()), .success(.complete(tokens)),
         ])
-        let poller = LoginPoller(sleep: { _ in }) { _ in try script.withLock { $0.removeFirst() }.get() }
+        let poller = LoginPoller(sleep: { _ in }, poll: { _ in try script.withLock { $0.removeFirst() }.get() })
 
         #expect(try await poller.waitForLogin(request) == tokens)
     }
@@ -104,13 +112,13 @@ struct LoginPollerTests {
     @Test func timesOutAfterMaxAttempts() async throws {
         var policy = LoginPoller.Policy()
         policy.maxAttempts = 4
-        let poller = LoginPoller(policy: policy, sleep: { _ in }) { _ in .pending }
+        let poller = LoginPoller(policy: policy, sleep: { _ in }, poll: { _ in .pending })
 
         await #expect(throws: LoginPoller.Failure.timedOut) { _ = try await poller.waitForLogin(request) }
     }
 
     @Test func stopsWhenCancelled() async throws {
-        let poller = LoginPoller(sleep: { try await Task.sleep(for: $0) }) { _ in .pending }
+        let poller = LoginPoller(sleep: { try await Task.sleep(for: $0) }, poll: { _ in .pending })
         let task = Task { try await poller.waitForLogin(request) }
         task.cancel()
 

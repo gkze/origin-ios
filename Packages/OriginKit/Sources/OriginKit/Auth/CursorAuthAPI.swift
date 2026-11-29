@@ -32,7 +32,12 @@ public struct CursorAuthAPI: Sendable {
         case malformedResponse
     }
 
-    static let maxBodyBytes = 1024 * 1024
+    static let maxBodyBytes = 1 << 20
+
+    private static let connectProtocolVersion: HTTPField.Name = {
+        guard let name = HTTPField.Name("Connect-Protocol-Version") else { preconditionFailure("Invalid header name") }
+        return name
+    }()
 
     private let transport: any ClientTransport
     private let baseURL: URL
@@ -47,18 +52,18 @@ public struct CursorAuthAPI: Sendable {
         let (status, data) = try await send(
             .post,
             "/auth/exchange_user_api_key",
+            operationID: "exchangeUserApiKey",
             bearer: apiKey,
-            json: Data("{}".utf8),
-            operationID: "exchangeUserApiKey"
+            json: Data("{}".utf8)
         )
         guard status == 200 else { throw Self.classify(status) }
-        return try Self.decode(CamelTokens.self, data).pair
+        return try Self.decode(TokenResponse.self, data).pair
     }
 
     /// `POST /oauth/token` with `grant_type=refresh_token`.
     public func refresh(refreshToken: String) async throws -> TokenPair {
         let request = try JSONEncoder().encode(RefreshRequest(refreshToken: refreshToken))
-        let (status, data) = try await send(.post, "/oauth/token", json: request, operationID: "refreshToken")
+        let (status, data) = try await send(.post, "/oauth/token", operationID: "refreshToken", json: request)
         guard status == 200 else { throw Self.classify(status) }
         let response = try Self.decode(RefreshResponse.self, data)
         if response.shouldLogout { throw Failure.rejected(status: status) }
@@ -80,7 +85,7 @@ public struct CursorAuthAPI: Sendable {
         )
         if status == 404 { return .pending }
         guard status == 200 else { throw Failure.unexpectedStatus(status) }
-        return .complete(try Self.decode(CamelTokens.self, data).pair)
+        return .complete(try Self.decode(TokenResponse.self, data).pair)
     }
 
     /// The signed-in account's email, from the Connect endpoint the CLI uses.
@@ -88,22 +93,22 @@ public struct CursorAuthAPI: Sendable {
         let (status, data) = try await send(
             .post,
             "/aiserver.v1.DashboardService/GetMe",
+            operationID: "getMe",
             bearer: accessToken,
             json: Data("{}".utf8),
-            extraHeaders: [HTTPField.Name("Connect-Protocol-Version")!: "1"],  // swiftlint:disable:this force_unwrapping
-            operationID: "getMe"
+            extraHeaders: [Self.connectProtocolVersion: "1"]
         )
         guard status == 200 else { throw Self.classify(status) }
-        return try Self.decode(Me.self, data).email
+        return try Self.decode(AccountResponse.self, data).email
     }
 
     private func send(
         _ method: HTTPRequest.Method,
         _ pathAndQuery: String,
+        operationID: String,
         bearer: String? = nil,
         json: Data? = nil,
-        extraHeaders: HTTPFields = [:],
-        operationID: String
+        extraHeaders: HTTPFields = [:]
     ) async throws -> (Int, Data) {
         var request = HTTPRequest(method: method, scheme: nil, authority: nil, path: pathAndQuery)
         request.headerFields = extraHeaders
@@ -131,53 +136,53 @@ public struct CursorAuthAPI: Sendable {
             throw .malformedResponse
         }
     }
+}
 
-    private struct CamelTokens: Decodable {
-        let accessToken: String
-        let refreshToken: String
-        var pair: TokenPair { TokenPair(accessToken: accessToken, refreshToken: refreshToken) }
+private struct TokenResponse: Decodable {
+    let accessToken: String
+    let refreshToken: String
+    var pair: TokenPair { TokenPair(accessToken: accessToken, refreshToken: refreshToken) }
+}
+
+private struct RefreshRequest: Encodable {
+    let grantType = "refresh_token"
+    let refreshToken: String
+
+    enum CodingKeys: String, CodingKey {
+        case grantType = "grant_type"
+        case refreshToken = "refresh_token"
+    }
+}
+
+private struct RefreshResponse: Decodable {
+    let accessToken: String
+    let refreshToken: String?
+    let shouldLogout: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case accessToken = "access_token"
+        case refreshToken = "refresh_token"
+        case shouldLogout
     }
 
-    private struct RefreshRequest: Encodable {
-        let grantType = "refresh_token"
-        let refreshToken: String
-
-        enum CodingKeys: String, CodingKey {
-            case grantType = "grant_type"
-            case refreshToken = "refresh_token"
+    /// The CLI treats any truthy `shouldLogout` as a forced logout; its
+    /// type is not documented, so accept booleans, numbers, and strings.
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        accessToken = try container.decode(String.self, forKey: .accessToken)
+        refreshToken = try container.decodeIfPresent(String.self, forKey: .refreshToken)
+        if let flag = try? container.decodeIfPresent(Bool.self, forKey: .shouldLogout) {
+            shouldLogout = flag
+        } else if let number = try? container.decodeIfPresent(Double.self, forKey: .shouldLogout) {
+            shouldLogout = number != 0
+        } else if let text = try? container.decodeIfPresent(String.self, forKey: .shouldLogout) {
+            shouldLogout = !text.isEmpty
+        } else {
+            shouldLogout = false
         }
     }
+}
 
-    private struct RefreshResponse: Decodable {
-        let accessToken: String
-        let refreshToken: String?
-        let shouldLogout: Bool
-
-        enum CodingKeys: String, CodingKey {
-            case accessToken = "access_token"
-            case refreshToken = "refresh_token"
-            case shouldLogout
-        }
-
-        /// The CLI treats any truthy `shouldLogout` as a forced logout; its
-        /// type is not documented, so accept booleans, numbers, and strings.
-        init(from decoder: any Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            accessToken = try container.decode(String.self, forKey: .accessToken)
-            refreshToken = try container.decodeIfPresent(String.self, forKey: .refreshToken)
-            if let flag = try? container.decodeIfPresent(Bool.self, forKey: .shouldLogout) {
-                shouldLogout = flag
-            } else if let number = try? container.decodeIfPresent(Double.self, forKey: .shouldLogout) {
-                shouldLogout = number != 0
-            } else if let text = try? container.decodeIfPresent(String.self, forKey: .shouldLogout) {
-                shouldLogout = !text.isEmpty
-            } else {
-                shouldLogout = false
-            }
-        }
-    }
-
-    private struct Me: Decodable {
-        let email: String?
-    }
+private struct AccountResponse: Decodable {
+    let email: String?
 }

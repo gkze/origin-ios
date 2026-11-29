@@ -47,19 +47,26 @@ struct ReleaseConfigurationTests {
 
     @Test(arguments: ["abcde12345", "ABC", "ABCDE123456"])
     func rejectsMalformedTeamIDs(teamID: String) {
-        #expect(throws: ReleaseConfigurationError.invalid(name: "APPLE_TEAM_ID", reason: "expected 10 uppercase letters or digits")) {
+        #expect(
+            throws: ReleaseConfigurationError.invalid(
+                name: "APPLE_TEAM_ID", reason: "expected 10 uppercase letters or digits")
+        ) {
             try ReleaseConfiguration.load(from: environment(["APPLE_TEAM_ID": teamID]))
         }
     }
 
     @Test func rejectsANonP256APIKey() {
-        #expect(throws: ReleaseConfigurationError.invalid(name: "ASC_PRIVATE_KEY", reason: "not a PEM-encoded EC P-256 private key (.p8)")) {
+        #expect(
+            throws: ReleaseConfigurationError.invalid(
+                name: "ASC_PRIVATE_KEY", reason: "not a PEM-encoded EC P-256 private key (.p8)")
+        ) {
             try ReleaseConfiguration.load(from: environment(["ASC_PRIVATE_KEY": "-----BEGIN NOTHING-----"]))
         }
     }
 
     @Test func requiresTheDistributionKeySeparately() throws {
-        #expect(throws: ReleaseConfigurationError.missing(["ORIGIN_DISTRIBUTION_KEY or ORIGIN_DISTRIBUTION_KEY_PATH"])) {
+        #expect(throws: ReleaseConfigurationError.missing(["ORIGIN_DISTRIBUTION_KEY or ORIGIN_DISTRIBUTION_KEY_PATH"]))
+        {
             try ReleaseConfiguration.distributionKey(from: environment())
         }
         let (key, _) = try Fixtures.distributionIdentity()
@@ -77,7 +84,8 @@ struct AppStoreConnectTokenTests {
 
     @Test func mintsAVerifiableES256Token() throws {
         let privateKey = P256.Signing.PrivateKey()
-        let key = try AppStoreConnectKey(keyID: "KEY1234567", issuerID: "issuer", privateKeyPEM: privateKey.pemRepresentation)
+        let key = try AppStoreConnectKey(
+            keyID: "KEY1234567", issuerID: "issuer", privateKeyPEM: privateKey.pemRepresentation)
         let now = Date(timeIntervalSince1970: 1_800_000_000)
 
         let segments = try key.token(issuedAt: now, lifetime: 3600).split(separator: ".")
@@ -94,13 +102,15 @@ struct AppStoreConnectTokenTests {
 
         var signatureBase64 = segments[2].replacing("-", with: "+").replacing("_", with: "/")
         signatureBase64 += String(repeating: "=", count: (4 - signatureBase64.count % 4) % 4)
-        let signature = try P256.Signing.ECDSASignature(rawRepresentation: try #require(Data(base64Encoded: String(signatureBase64))))
+        let signature = try P256.Signing.ECDSASignature(
+            rawRepresentation: try #require(Data(base64Encoded: String(signatureBase64))))
         #expect(privateKey.publicKey.isValidSignature(signature, for: Data("\(segments[0]).\(segments[1])".utf8)))
     }
 }
 
 struct BundlePreparationTests {
-    let toolchain = ToolchainInfo(sdkVersion: "27.1", sdkName: "iphoneos27.1", sdkBuild: "23B74", xcode: "2710", xcodeBuild: "18B5065a")
+    let toolchain = ToolchainInfo(
+        sdkVersion: "27.1", sdkName: "iphoneos27.1", sdkBuild: "23B74", xcode: "2710", xcodeBuild: "18B5065a")
 
     @Test(arguments: [("27.1", "2710"), ("27.1.2", "2712"), ("27", "2700"), ("9.4", "0940")])
     func encodesDTXcode(version: String, expected: String) throws {
@@ -127,7 +137,9 @@ struct BundlePreparationTests {
     @Test func refusesABundleIDMismatch() {
         let stamp = InfoPlistStamp(bundleID: "com.gkze.origin", buildNumber: "1", toolchain: toolchain)
         #expect(throws: ReleaseError.self) {
-            try stamp.apply(to: ["CFBundleIdentifier": "XTL-ABC.com.gkze.origin", "CFBundleShortVersionString": "0.1.0"])
+            try stamp.apply(to: [
+                "CFBundleIdentifier": "XTL-ABC.com.gkze.origin", "CFBundleShortVersionString": "0.1.0",
+            ])
         }
     }
 
@@ -149,23 +161,27 @@ struct BundlePreparationTests {
     }
 
     @Test func locatesTheSDKAndXcodeVersionInXtoolsBundle() throws {
-        let bundle = FileManager.default.temporaryDirectory.appending(path: "darwin-\(UUID().uuidString).artifactbundle")
+        let bundle = FileManager.default.temporaryDirectory.appending(
+            path: "darwin-\(UUID().uuidString).artifactbundle")
         defer { try? FileManager.default.removeItem(at: bundle) }
         let contents = bundle.appending(path: "Xcode.app/Contents")
         let sdk = contents.appending(path: "Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.1.sdk")
-        try FileManager.default.createDirectory(at: sdk.appending(path: "System/Library/CoreServices"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: sdk.appending(path: "System/Library/CoreServices"), withIntermediateDirectories: true)
         try PropertyListSerialization.data(
             fromPropertyList: ["CFBundleShortVersionString": "27.1", "ProductBuildVersion": "18B5065a"],
             format: .xml,
             options: 0
         ).write(to: contents.appending(path: "version.plist"))
-        try Data(#"{"Version":"27.1","CanonicalName":"iphoneos27.1"}"#.utf8).write(to: sdk.appending(path: "SDKSettings.json"))
+        try Data(#"{"Version":"27.1","CanonicalName":"iphoneos27.1"}"#.utf8).write(
+            to: sdk.appending(path: "SDKSettings.json"))
         try PropertyListSerialization.data(fromPropertyList: ["ProductBuildVersion": "23B74"], format: .xml, options: 0)
             .write(to: sdk.appending(path: "System/Library/CoreServices/SystemVersion.plist"))
 
         let location = try DarwinSDKLocation.locate(bundle: bundle)
         let xcode = try #require(location.xcode)
-        let info = try ToolchainInfo.load(sdk: location.iPhoneOSSDK, xcodeVersion: xcode.version, xcodeBuild: xcode.build)
+        let info = try ToolchainInfo.load(
+            sdk: location.iPhoneOSSDK, xcodeVersion: xcode.version, xcodeBuild: xcode.build)
 
         #expect(location.iPhoneOSSDK.lastPathComponent == "iPhoneOS27.1.sdk")
         #expect(info == toolchain)

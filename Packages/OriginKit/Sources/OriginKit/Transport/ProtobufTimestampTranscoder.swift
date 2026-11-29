@@ -1,16 +1,17 @@
 public import Foundation
 public import OpenAPIRuntime
 
-/// Origin's JSON is protobuf JSON: `google.protobuf.Timestamp` is RFC 3339
-/// with zero, 3, 6, or 9 fractional digits, omitted when zero. OpenAPIRuntime's
-/// default transcoder rejects fractional seconds.
+/// Origin's JSON is protobuf JSON: `google.protobuf.Timestamp` is RFC 3339 with zero, 3, 6, or 9
+/// fractional digits, omitted when zero.
+///
+/// OpenAPIRuntime's default transcoder rejects fractional seconds.
 public struct ProtobufTimestampTranscoder: DateTranscoder {
     private static let whole = Date.ISO8601FormatStyle()
     private static let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
 
     public init() {}
 
-    public func encode(_ date: Date) throws -> String {
+    public func encode(_ date: Date) -> String {
         Self.fractional.format(date)
     }
 

@@ -1,8 +1,9 @@
 public import Observation
 public import OriginKit
 
-/// A token-paginated list: first page, refresh, and loading further pages as
-/// the user scrolls. Only one page request runs at a time.
+/// A token-paginated list: first page, refresh, and loading further pages as the user scrolls.
+///
+/// Only one page request runs at a time.
 @MainActor
 @Observable
 public final class PagedList<Item: Identifiable & Sendable> {

@@ -1,0 +1,65 @@
+# Maximum strictness: every opt-in rule is on and every warning is an error.
+# A rule is disabled only for one of the reasons grouped below.
+strict: true
+
+opt_in_rules:
+  - all
+
+disabled_rules:
+  # Contradicts another enabled rule; the kept counterpart is in parentheses.
+  - contrasted_opening_brace # (opening_brace)
+  - extension_access_modifier # (no_extension_access_modifier)
+  - explicit_enum_raw_value # (redundant_string_enum_value)
+  - explicit_type_interface # (redundant_type_annotation)
+  - pattern_matching_keywords # (swift-format UseLetInEveryBoundCaseVariable)
+  - sorted_imports # (swift-format OrderedImports)
+
+  # Layout is owned by swift-format (.swift-format); these disagree with its output.
+  - attributes
+  - closure_parameter_position
+  - conditional_returns_on_newline
+  - indentation_width
+  - multiline_arguments
+  - multiline_arguments_brackets
+  - multiline_call_arguments
+  - multiline_function_chains
+  - opening_brace
+  - switch_case_on_newline
+  - trailing_comma
+  - vertical_whitespace_between_cases
+
+  # Contradicts the engineering standard this repo follows: no boilerplate
+  # that restates the language defaults, no comments that narrate syntax,
+  # cohesive files over one-type-per-file, semantic order over alphabetical.
+  - explicit_acl
+  - explicit_top_level_acl
+  - missing_docs
+  - one_declaration_per_file
+  - file_name
+  - file_types_order
+  - type_contents_order
+  - sorted_enum_cases
+  - required_deinit
+  - prefixed_toplevel_constant
+
+  # Targets Swift 5 compatibility; this code requires the Swift 6 language mode.
+  - incompatible_concurrency_annotation
+
+  # Flags the literals inside the very named-constant definitions it asks for
+  # (`static let maxBodyBytes = 64 * 1_024`) and SwiftUI layout values.
+  - no_magic_numbers
+  # Required empty bodies: `public init() {}` for stateless public types and
+  # no-op protocol witnesses such as `updateUIViewController`.
+  - no_empty_block
+
+excluded:
+  - .build
+  - Packages/SpecPin/.build
+  - Packages/OriginKit/.build
+  - Packages/Release/.build
+  - xtool
+  - dist
+
+line_length:
+  warning: 120
+  ignores_urls: true

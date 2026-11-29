@@ -20,7 +20,8 @@ public struct BrowserLoginRequest: Sendable, Equatable {
 
     public static func random() -> Self {
         var generator = SystemRandomNumberGenerator()
-        return Self(uuid: UUID(), verifierBytes: (0..<32).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
+        return Self(
+            uuid: UUID(), verifierBytes: (0..<32).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
     }
 
     public func loginURL(website: URL) -> URL {

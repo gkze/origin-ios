@@ -54,7 +54,7 @@ public enum UnifiedDiff {
         var hunks: [DiffHunk] = []
         var current: HunkBuilder?
         var lines = patch.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        if lines.last == "" { lines.removeLast() }
+        if lines.last?.isEmpty == true { lines.removeLast() }
 
         for (index, line) in lines.enumerated() {
             let lineNumber = index + 1
@@ -79,8 +79,11 @@ public enum UnifiedDiff {
     }
 
     private static func isFileHeader(_ line: String) -> Bool {
-        ["diff ", "index ", "--- ", "+++ ", "new file", "deleted file", "similarity", "rename ", "old mode", "new mode"]
-            .contains { line.hasPrefix($0) }
+        [
+            "diff ", "index ", "--- ", "+++ ", "new file", "deleted file", "similarity", "rename ", "old mode",
+            "new mode",
+        ]
+        .contains { line.hasPrefix($0) }
     }
 }
 
@@ -99,15 +102,13 @@ private struct HunkBuilder {
     init(header: String, lineNumber: Int) throws(DiffParseError) {
         let pattern = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$/
         guard let match = header.wholeMatch(of: pattern),
-            let oldStart = Int(match.1),
-            let newStart = Int(match.3)
+            let parsedOldStart = Int(match.1),
+            let parsedNewStart = Int(match.3)
         else { throw .invalidHunkHeader(line: lineNumber) }
-        let oldCount = match.2.flatMap { Int($0) } ?? 1
-        let newCount = match.4.flatMap { Int($0) } ?? 1
-        self.oldStart = oldStart
-        self.oldCount = oldCount
-        self.newStart = newStart
-        self.newCount = newCount
+        oldStart = parsedOldStart
+        oldCount = match.2.flatMap { Int($0) } ?? 1
+        newStart = parsedNewStart
+        newCount = match.4.flatMap { Int($0) } ?? 1
         section = String(match.5)
         nextOld = oldStart
         nextNew = newStart

@@ -41,14 +41,15 @@ public struct LoginPoller: Sendable {
         self.init(policy: policy, poll: api.poll)
     }
 
-    /// Returns tokens once sign-in completes. Cancelling the calling task
-    /// stops polling and throws `CancellationError`.
+    /// Returns tokens once sign-in completes.
+    ///
+    /// Cancelling the calling task stops polling and throws `CancellationError`.
     public func waitForLogin(_ request: BrowserLoginRequest) async throws -> TokenPair {
         var consecutiveErrors = 0
         for attempt in 0..<policy.maxAttempts {
             try Task.checkCancellation()
             do {
-                if case let .complete(tokens) = try await poll(request) { return tokens }
+                if case .complete(let tokens) = try await poll(request) { return tokens }
                 consecutiveErrors = 0
             } catch is CancellationError {
                 throw CancellationError()

@@ -13,28 +13,30 @@ public enum ReleaseError: Error, Equatable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case let .appStoreConnect(operation, status, details):
+        case .appStoreConnect(let operation, let status, let details):
             "App Store Connect \(operation) failed (HTTP \(status))"
                 + (details.isEmpty ? "." : ":\n  " + details.joined(separator: "\n  "))
-        case let .bundleIDNotRegistered(bundleID):
-            "Bundle ID \(bundleID) is not registered. Register it under Certificates, Identifiers & Profiles › Identifiers."
-        case let .appRecordMissing(bundleID):
+        case .bundleIDNotRegistered(let bundleID):
+            "Bundle ID \(bundleID) is not registered. "
+                + "Register it under Certificates, Identifiers & Profiles › Identifiers."
+        case .appRecordMissing(let bundleID):
             "No App Store Connect app uses \(bundleID). Create it in App Store Connect › Apps › New App first."
         case .noMatchingDistributionCertificate:
-            "No active Apple Distribution certificate matches ORIGIN_DISTRIBUTION_KEY. Run `origin-release create-certificate`."
-        case let .profileHasNoContent(name):
+            "No active Apple Distribution certificate matches ORIGIN_DISTRIBUTION_KEY. "
+                + "Run `origin-release create-certificate`."
+        case .profileHasNoContent(let name):
             "Provisioning profile '\(name)' came back without content."
-        case let .appBundle(detail):
+        case .appBundle(let detail):
             "App bundle: \(detail)"
-        case let .toolchain(detail):
+        case .toolchain(let detail):
             "Toolchain metadata: \(detail)"
-        case let .signing(detail):
+        case .signing(let detail):
             "Signing failed: \(detail)"
-        case let .upload(detail):
+        case .upload(let detail):
             "Upload failed: \(detail)"
-        case let .processingFailed(errors):
+        case .processingFailed(let errors):
             "App Store Connect rejected the build:\n  " + errors.joined(separator: "\n  ")
-        case let .processingTimedOut(lastState):
+        case .processingTimedOut(let lastState):
             "App Store Connect is still processing the upload (last state: \(lastState)). Check TestFlight later."
         }
     }

@@ -47,8 +47,9 @@ public final class PullRequestDetailModel {
         self.number = number
     }
 
-    /// Loads the pull request, then its checks, reviews, and comments
-    /// concurrently. A failing section does not fail the others.
+    /// Loads the pull request, then its checks, reviews, and comments concurrently.
+    ///
+    /// A failing section does not fail the others.
     public func load() async {
         if pullRequest.value == nil { pullRequest = .loading }
         let pull: PullRequest

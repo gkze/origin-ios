@@ -38,34 +38,16 @@ struct PullRequestListView: View {
     }
 
     private var filterBinding: Binding<PullRequestListFilter> {
-        Binding { model.filter } set: { filter in Task { await model.select(filter) } }
-    }
-}
-
-struct PullRequestRow: View {
-    let pull: PullRequest
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(pull.title).font(.headline).lineLimit(2)
-            HStack(spacing: 6) {
-                Image(systemName: pull.state.systemImage).foregroundStyle(pull.state.tint)
-                Text("#\(pull.number)")
-                if let author = pull.author { Text(author.displayName).lineLimit(1) }
-                Spacer()
-                if let updated = pull.updatedAt { Text(updated, format: .relative(presentation: .numeric)) }
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-        }
+        Binding(
+            get: { model.filter },
+            set: { filter in Task { await model.select(filter) } }
+        )
     }
 }
 
 struct PullRequestDetailView: View {
     @State private var model: PullRequestDetailModel
     @State private var composingReview = false
-    @State private var commentDraft = ""
-    @State private var validationMessage: String?
 
     init(client: any OriginClient, repo: RepoRef, number: Int) {
         _model = State(initialValue: PullRequestDetailModel(client: client, repo: repo, number: number))
@@ -74,16 +56,15 @@ struct PullRequestDetailView: View {
     var body: some View {
         LoadableView(state: model.pullRequest, reload: model.load) { pull in
             List {
-                header(pull)
-                checksSection
+                PullRequestHeader(pull: pull)
+                ChecksSection(checks: model.checks)
                 Section {
                     NavigationLink(value: Route.changedFiles(model.repo, number: model.number)) {
-                        Label("Files Changed", systemImage: "doc.on.doc")
-                            .badge(pull.changedFiles)
+                        Label("Files Changed", systemImage: "doc.on.doc").badge(pull.changedFiles)
                     }
                 }
-                reviewsSection
-                commentsSection
+                ReviewsSection(reviews: model.reviews)
+                CommentsSection(model: model)
             }
             .refreshable { await model.load() }
         }
@@ -97,20 +78,30 @@ struct PullRequestDetailView: View {
         .alert("Couldn't Submit", isPresented: actionFailed) {
             Button("OK") { model.dismissActionError() }
         } message: {
-            if case let .failed(error) = model.action { Text(error.localizedDescription) }
+            if case .failed(let error) = model.action { Text(error.localizedDescription) }
         }
-        .task { if model.pullRequest.value == nil { await model.load() } }
+        .task {
+            if model.pullRequest.value == nil { await model.load() }
+        }
     }
 
     private var actionFailed: Binding<Bool> {
-        Binding {
-            if case .failed = model.action { return true }
-            return false
-        } set: { if !$0 { model.dismissActionError() } }
+        Binding(
+            get: {
+                if case .failed = model.action { return true }
+                return false
+            },
+            set: { presented in
+                if !presented { model.dismissActionError() }
+            }
+        )
     }
+}
 
-    @ViewBuilder
-    private func header(_ pull: PullRequest) -> some View {
+struct PullRequestHeader: View {
+    let pull: PullRequest
+
+    var body: some View {
         Section {
             VStack(alignment: .leading, spacing: 10) {
                 Text(pull.title).font(.title3.bold())
@@ -129,14 +120,7 @@ struct PullRequestDetailView: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
-                HStack(spacing: 12) {
-                    Text("+\(pull.additions)").foregroundStyle(.green)
-                    Text("−\(pull.deletions)").foregroundStyle(.red)
-                    ForEach(pull.labels, id: \.self) { label in
-                        Text(label).font(.caption).padding(.horizontal, 6).background(.quaternary, in: Capsule())
-                    }
-                }
-                .font(.caption.monospaced())
+                stats
                 if !pull.body.isEmpty {
                     Text(LocalizedStringKey(pull.body)).font(.body).textSelection(.enabled)
                 }
@@ -148,14 +132,30 @@ struct PullRequestDetailView: View {
         }
     }
 
-    @ViewBuilder private var checksSection: some View {
+    private var stats: some View {
+        HStack(spacing: 12) {
+            Text("+\(pull.additions)").foregroundStyle(.green)
+            Text("−\(pull.deletions)").foregroundStyle(.red)
+            ForEach(pull.labels, id: \.self) { label in
+                Text(label).font(.caption).padding(.horizontal, 6).background(.quaternary, in: Capsule())
+            }
+        }
+        .font(.caption.monospaced())
+    }
+}
+
+struct ChecksSection: View {
+    let checks: Loadable<PullRequestDetailModel.Checks>
+
+    var body: some View {
         Section("Checks") {
-            switch model.checks {
+            switch checks {
             case .idle, .loading:
                 ProgressView()
-            case let .failed(error):
-                Label(error.localizedDescription, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary)
-            case let .loaded(checks):
+            case .failed(let error):
+                Label(error.localizedDescription, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.secondary)
+            case .loaded(let checks):
                 if checks.runs.isEmpty {
                     Text("No checks reported for the head commit.").foregroundStyle(.secondary)
                 } else {
@@ -168,15 +168,19 @@ struct PullRequestDetailView: View {
             }
         }
     }
+}
 
-    @ViewBuilder private var reviewsSection: some View {
+struct ReviewsSection: View {
+    let reviews: Loadable<[Review]>
+
+    var body: some View {
         Section("Reviews") {
-            switch model.reviews {
+            switch reviews {
             case .idle, .loading:
                 ProgressView()
-            case let .failed(error):
+            case .failed(let error):
                 Text(error.localizedDescription).foregroundStyle(.secondary)
-            case let .loaded(reviews):
+            case .loaded(let reviews):
                 if reviews.isEmpty {
                     Text("No reviews yet.").foregroundStyle(.secondary)
                 }
@@ -184,218 +188,46 @@ struct PullRequestDetailView: View {
             }
         }
     }
+}
 
-    @ViewBuilder private var commentsSection: some View {
+struct CommentsSection: View {
+    let model: PullRequestDetailModel
+    @State private var draft = ""
+    @State private var validationMessage: String?
+
+    var body: some View {
         Section("Comments") {
             switch model.comments {
             case .idle, .loading:
                 ProgressView()
-            case let .failed(error):
+            case .failed(let error):
                 Text(error.localizedDescription).foregroundStyle(.secondary)
-            case let .loaded(comments):
+            case .loaded(let comments):
                 ForEach(comments) { comment in CommentRow(comment: comment) }
             }
             HStack(alignment: .bottom) {
-                TextField("Add a comment", text: $commentDraft, axis: .vertical)
-                    .lineLimit(1...6)
-                Button("Send", systemImage: "paperplane.fill") {
-                    Task {
-                        do {
-                            try await model.addComment(commentDraft)
-                            validationMessage = nil
-                            if model.action == .idle { commentDraft = "" }
-                        } catch {
-                            validationMessage = "Write a comment first."
-                        }
-                    }
-                }
-                .labelStyle(.iconOnly)
-                .disabled(commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.action == .submitting)
+                TextField("Add a comment", text: $draft, axis: .vertical).lineLimit(1...6)
+                Button("Send", systemImage: "paperplane.fill") { Task { await send() } }
+                    .labelStyle(.iconOnly)
+                    .disabled(isDraftEmpty || model.action == .submitting)
             }
             if let validationMessage {
                 Text(validationMessage).font(.footnote).foregroundStyle(.red)
             }
         }
     }
-}
 
-struct CheckSummaryRow: View {
-    let summary: CheckSummary
-
-    var body: some View {
-        HStack {
-            Image(systemName: icon).foregroundStyle(tint)
-            Text(title).font(.subheadline.weight(.semibold))
-            Spacer()
-            Text("\(summary.succeeded)/\(summary.total) passed").font(.caption).foregroundStyle(.secondary)
-        }
+    private var isDraftEmpty: Bool {
+        draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    private var title: String {
-        switch summary.overall {
-        case .none: "No checks"
-        case .pending: "\(summary.pending) pending"
-        case .success: "All checks passed"
-        case .failure: "\(summary.failed) failing"
-        }
-    }
-
-    private var icon: String {
-        switch summary.overall {
-        case .none: "circle"
-        case .pending: "clock.fill"
-        case .success: "checkmark.seal.fill"
-        case .failure: "xmark.octagon.fill"
-        }
-    }
-
-    private var tint: Color {
-        switch summary.overall {
-        case .none: .secondary
-        case .pending: .orange
-        case .success: .green
-        case .failure: .red
-        }
-    }
-}
-
-struct CheckRunRow: View {
-    let run: CheckRun
-
-    var body: some View {
-        let label = HStack {
-            Image(systemName: run.outcome.systemImage).foregroundStyle(run.outcome.tint)
-            VStack(alignment: .leading) {
-                Text(run.name)
-                if let summary = run.summary {
-                    Text(summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                }
-            }
-        }
-        if let url = run.detailsURL {
-            Link(destination: url) { label }.foregroundStyle(.primary)
-        } else {
-            label
-        }
-    }
-}
-
-struct ReviewRow: View {
-    let review: Review
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Image(systemName: icon).foregroundStyle(tint)
-                Text(review.author?.displayName ?? "Someone").font(.subheadline.weight(.semibold))
-                Text(verdictText).font(.subheadline).foregroundStyle(.secondary)
-                Spacer()
-                if let submitted = review.submittedAt {
-                    Text(submitted, format: .relative(presentation: .numeric)).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            if !review.body.isEmpty { Text(LocalizedStringKey(review.body)).font(.callout) }
-        }
-        .opacity(review.isDismissed ? 0.5 : 1)
-    }
-
-    private var verdictText: String {
-        switch review.verdict {
-        case .approve: "approved"
-        case .requestChanges: "requested changes"
-        case .comment: "commented"
-        case nil: "reviewed"
-        }
-    }
-
-    private var icon: String {
-        switch review.verdict {
-        case .approve: "checkmark.circle.fill"
-        case .requestChanges: "exclamationmark.circle.fill"
-        case .comment, nil: "text.bubble"
-        }
-    }
-
-    private var tint: Color {
-        switch review.verdict {
-        case .approve: .green
-        case .requestChanges: .orange
-        case .comment, nil: .secondary
-        }
-    }
-}
-
-struct CommentRow: View {
-    let comment: ReviewComment
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(comment.author?.displayName ?? "Someone").font(.subheadline.weight(.semibold))
-                Spacer()
-                if let created = comment.createdAt {
-                    Text(created, format: .relative(presentation: .numeric)).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            if let path = comment.path {
-                Text(comment.line.map { "\(path):\($0)" } ?? path)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.head)
-            }
-            Text(LocalizedStringKey(comment.body)).font(.callout).textSelection(.enabled)
-        }
-    }
-}
-
-struct ReviewComposerView: View {
-    let model: PullRequestDetailModel
-    @Environment(\.dismiss) private var dismiss
-    @State private var verdict = ReviewVerdict.approve
-    @State private var reviewBody = ""
-    @State private var needsBody = false
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Picker("Verdict", selection: $verdict) {
-                    Text("Approve").tag(ReviewVerdict.approve)
-                    Text("Request Changes").tag(ReviewVerdict.requestChanges)
-                    Text("Comment").tag(ReviewVerdict.comment)
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
-
-                Section {
-                    TextField(verdict == .approve ? "Optional summary" : "Summary (required)", text: $reviewBody, axis: .vertical)
-                        .lineLimit(4...12)
-                } footer: {
-                    if needsBody { Text("Add a summary to request changes or comment.").foregroundStyle(.red) }
-                }
-            }
-            .navigationTitle("Review #\(model.number)")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    if model.action == .submitting {
-                        ProgressView()
-                    } else {
-                        Button("Submit") { Task { await submit() } }
-                    }
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
-    }
-
-    private func submit() async {
+    private func send() async {
         do {
-            try await model.submitReview(verdict: verdict, body: reviewBody)
-            dismiss()
+            try await model.addComment(draft)
+            validationMessage = nil
+            if model.action == .idle { draft = "" }
         } catch {
-            needsBody = true
+            validationMessage = "Write a comment first."
         }
     }
 }

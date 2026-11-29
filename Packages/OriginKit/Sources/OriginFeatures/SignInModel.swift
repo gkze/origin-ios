@@ -3,6 +3,7 @@ public import Observation
 public import OriginKit
 
 /// Both ways to sign in: Cursor's browser sign-in, or a personal user API key.
+///
 /// Success is observed through the session, which moves the app to `signedIn`.
 @MainActor
 @Observable

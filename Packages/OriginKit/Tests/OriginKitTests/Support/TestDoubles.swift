@@ -13,14 +13,14 @@ final class InMemoryCredentialStore: CredentialStore {
 
     var current: Credentials? { stored.withLock { $0 } }
 
-    func load() throws(AuthError) -> Credentials? { current }
+    func load() -> Credentials? { current }
 
     func save(_ credentials: Credentials) throws(AuthError) {
         if failSaves { throw .credentialStorage("save failed") }
         stored.withLock { $0 = credentials }
     }
 
-    func delete() throws(AuthError) {
+    func delete() {
         stored.withLock { $0 = nil }
     }
 }

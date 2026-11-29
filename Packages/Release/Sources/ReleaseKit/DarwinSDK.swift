@@ -4,9 +4,9 @@ public import Foundation
 /// bundle that `xtool setup` builds from Xcode.xip.
 public struct DarwinSDKLocation: Sendable, Equatable {
     public struct Xcode: Sendable, Equatable {
-        /// `CFBundleShortVersionString`, e.g. `27.1`.
+        /// `CFBundleShortVersionString`, for example `27.1`.
         public let version: String
-        /// `ProductBuildVersion`, e.g. `18B5065a`.
+        /// `ProductBuildVersion`, for example `18B5065a`.
         public let build: String
     }
 
@@ -33,7 +33,8 @@ public struct DarwinSDKLocation: Sendable, Equatable {
             guard let names = try? FileManager.default.contentsOfDirectory(atPath: sdks.path) else { continue }
             let candidates = names.filter { $0.hasPrefix("iPhoneOS") && $0.hasSuffix(".sdk") }.sorted()
             guard let name = candidates.first(where: { $0 == "iPhoneOS.sdk" }) ?? candidates.last else { continue }
-            return Self(iPhoneOSSDK: sdks.appending(path: name), xcode: xcodeVersion(in: developer.deletingLastPathComponent()))
+            return Self(
+                iPhoneOSSDK: sdks.appending(path: name), xcode: xcodeVersion(in: developer.deletingLastPathComponent()))
         }
         throw ReleaseError.toolchain(
             "no iPhoneOS SDK under \(bundle.path); run `xtool setup` with Xcode.xip, or pass --sdk"

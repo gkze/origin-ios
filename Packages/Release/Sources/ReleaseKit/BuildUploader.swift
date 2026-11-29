@@ -27,14 +27,16 @@ public struct UploadPart: Sendable, Equatable {
     ) throws -> [Self] {
         var parts: [Self] = []
         for operation in operations {
-            guard let rawURL = operation.url, let url = URL(string: rawURL),
-                let method = operation.method, let offset = operation.offset,
-                let length = operation.length, length > 0
+            guard let rawURL = operation.url, let partURL = URL(string: rawURL),
+                let partMethod = operation.method, let partOffset = operation.offset,
+                let partLength = operation.length, partLength > 0
             else { throw ReleaseError.upload("App Store Connect returned an incomplete upload operation") }
-            let headers = (operation.requestHeaders ?? []).compactMap { header in
+            let partHeaders = (operation.requestHeaders ?? []).compactMap { header in
                 header.name.map { Header(name: $0, value: header.value ?? "") }
             }
-            parts.append(Self(url: url, method: method, offset: offset, length: length, headers: headers))
+            parts.append(
+                Self(url: partURL, method: partMethod, offset: partOffset, length: partLength, headers: partHeaders)
+            )
         }
         parts.sort { $0.offset < $1.offset }
         var expected: Int64 = 0
@@ -107,32 +109,51 @@ public struct BuildUploader: Sendable {
     /// Returns the build upload's ID once App Store Connect accepts the file.
     public func upload(ipa: URL, appID: String, shortVersion: String, version: String) async throws -> String {
         let fileSize = try Int64(FileManager.default.attributesOfItem(atPath: ipa.path)[.size] as? Int ?? 0)
-        let upload = try await api.buildUploadsCreateInstance(
+        let uploadID = try await createUpload(appID: appID, shortVersion: shortVersion, version: version)
+        log("Created build upload \(uploadID) for \(shortVersion) (\(version)).")
+        let file = try await createFile(uploadID: uploadID, name: ipa.lastPathComponent, size: fileSize)
+        let parts = try UploadPart.plan(file.attributes?.uploadOperations ?? [], fileSize: fileSize)
+        let checksum = try await send(parts, of: ipa)
+        try await commit(fileID: file.id, md5: checksum)
+        return uploadID
+    }
+
+    private func createUpload(appID: String, shortVersion: String, version: String) async throws -> String {
+        try await api.buildUploadsCreateInstance(
             body: .json(
                 .init(
                     data: .init(
                         _type: .buildUploads,
-                        attributes: .init(cfBundleShortVersionString: shortVersion, cfBundleVersion: version, platform: .ios),
+                        attributes: .init(
+                            cfBundleShortVersionString: shortVersion,
+                            cfBundleVersion: version,
+                            platform: .ios
+                        ),
                         relationships: .init(app: .init(data: .init(_type: .apps, id: appID)))
                     )
                 )
             )
-        ).created.body.json.data
-        log("Created build upload \(upload.id) for \(shortVersion) (\(version)).")
+        ).created.body.json.data.id
+    }
 
-        let file = try await api.buildUploadFilesCreateInstance(
+    private func createFile(uploadID: String, name: String, size: Int64) async throws
+        -> Components.Schemas.BuildUploadFile
+    {
+        try await api.buildUploadFilesCreateInstance(
             body: .json(
                 .init(
                     data: .init(
                         _type: .buildUploadFiles,
-                        attributes: .init(assetType: .asset, fileName: ipa.lastPathComponent, fileSize: fileSize, uti: .com_apple_ipa),
-                        relationships: .init(buildUpload: .init(data: .init(_type: .buildUploads, id: upload.id)))
+                        attributes: .init(assetType: .asset, fileName: name, fileSize: size, uti: .com_apple_ipa),
+                        relationships: .init(buildUpload: .init(data: .init(_type: .buildUploads, id: uploadID)))
                     )
                 )
             )
         ).created.body.json.data
-        let parts = try UploadPart.plan(file.attributes?.uploadOperations ?? [], fileSize: fileSize)
+    }
 
+    /// Sends every part and returns the lowercase hex MD5 of the bytes sent.
+    private func send(_ parts: [UploadPart], of ipa: URL) async throws -> String {
         let handle = try FileHandle(forReadingFrom: ipa)
         defer { try? handle.close() }
         var md5 = Insecure.MD5()
@@ -144,24 +165,25 @@ public struct BuildUploader: Sendable {
             try await sender.send(part, body: body)
             log("Uploaded part \(index + 1)/\(parts.count).")
         }
-        let checksum = md5.finalize().map { String(format: "%02x", $0) }.joined()
+        return md5.finalize().map { String(format: "%02x", $0) }.joined()
+    }
 
+    private func commit(fileID: String, md5: String) async throws {
         _ = try await api.buildUploadFilesUpdateInstance(
-            path: .init(id: file.id),
+            path: .init(id: fileID),
             body: .json(
                 .init(
                     data: .init(
                         _type: .buildUploadFiles,
-                        id: file.id,
+                        id: fileID,
                         attributes: .init(
-                            sourceFileChecksums: .init(file: .init(hash: checksum, algorithm: .md5)),
+                            sourceFileChecksums: .init(file: .init(hash: md5, algorithm: .md5)),
                             uploaded: true
                         )
                     )
                 )
             )
         ).ok.body.json
-        return upload.id
     }
 
     /// Polls until the upload is `COMPLETE`; throws with Apple's errors on

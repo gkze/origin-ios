@@ -2,8 +2,9 @@
 
 import PackageDescription
 
-/// Applied to every hand-written target. Swift 6 language mode already
-/// enforces complete strict concurrency checking.
+/// Applied to every hand-written target.
+///
+/// Swift 6 language mode already enforces complete strict concurrency checking.
 let strictSettings: [SwiftSetting] = [
     .enableUpcomingFeature("ExistentialAny"),
     .enableUpcomingFeature("InternalImportsByDefault"),

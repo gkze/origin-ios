@@ -54,8 +54,8 @@ final class StubTransport: ClientTransport {
     func send(
         _ request: HTTPRequest,
         body: HTTPBody?,
-        baseURL: URL,
-        operationID: String
+        baseURL _: URL,
+        operationID _: String
     ) async throws -> (HTTPResponse, HTTPBody?) {
         var data: Data?
         if let body { data = try await Data(collecting: body, upTo: 10 * 1024 * 1024) }

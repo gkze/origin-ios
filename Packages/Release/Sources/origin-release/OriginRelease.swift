@@ -10,7 +10,10 @@ struct OriginRelease: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "origin-release",
         abstract: "Sign an xtool-built Origin app for the App Store and upload it to TestFlight.",
-        discussion: "Reads ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY[_PATH], APPLE_TEAM_ID, ORIGIN_BUNDLE_ID, and ORIGIN_DISTRIBUTION_KEY[_PATH] from the environment.",
+        discussion: """
+            Reads ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY[_PATH], APPLE_TEAM_ID, ORIGIN_BUNDLE_ID, and \
+            ORIGIN_DISTRIBUTION_KEY[_PATH] from the environment.
+            """,
         subcommands: [TestFlight.self, Doctor.self, CreateCertificate.self]
     )
 }
@@ -59,17 +62,17 @@ struct TestFlight: AsyncParsableCommand {
     var skipUpload = false
 
     func run() async throws {
-        let environment = Wiring.environment
-        let configuration = try ReleaseConfiguration.load(from: environment)
-        let distributionKey = try ReleaseConfiguration.distributionKey(from: environment)
-        let toolchain = try resolveToolchain(environment: environment)
-        let api = try Wiring.appStoreConnect(configuration.apiKey)
+        let variables = Wiring.environment
+        let settings = try ReleaseConfiguration.load(from: variables)
+        let distributionKey = try ReleaseConfiguration.distributionKey(from: variables)
+        let toolchain = try resolveToolchain(variables: variables)
+        let api = try Wiring.appStoreConnect(settings.apiKey)
 
         let release = TestFlightRelease(
-            configuration: configuration,
+            configuration: settings,
             distributionKey: distributionKey,
             provisioner: AppStoreProvisioner(api: api),
-            signer: try RcodesignSigner.locate(environment: environment),
+            signer: try RcodesignSigner.locate(environment: variables),
             uploader: BuildUploader(api: api, sender: URLSessionPartSender(), log: Wiring.log),
             log: Wiring.log
         )
@@ -83,18 +86,21 @@ struct TestFlight: AsyncParsableCommand {
             )
         )
         if let uploadID = outcome.buildUploadID {
-            print("Uploaded \(outcome.shortVersion) (\(outcome.version)) as build upload \(uploadID). It appears in TestFlight once Apple finishes processing.")
+            print(
+                "Uploaded \(outcome.shortVersion) (\(outcome.version)) as build upload \(uploadID). "
+                    + "It appears in TestFlight once Apple finishes processing."
+            )
         } else {
             print("Signed \(outcome.shortVersion) (\(outcome.version)) at \(outcome.ipa.path); upload skipped.")
         }
     }
 
-    private func resolveToolchain(environment: [String: String]) throws -> ToolchainInfo {
+    private func resolveToolchain(variables: [String: String]) throws -> ToolchainInfo {
         let located: DarwinSDKLocation? =
             sdk == nil
             ? try DarwinSDKLocation.locate(
                 bundle: DarwinSDKLocation.defaultBundle(
-                    environment: environment,
+                    environment: variables,
                     home: FileManager.default.homeDirectoryForCurrentUser
                 )
             ) : nil
@@ -102,7 +108,9 @@ struct TestFlight: AsyncParsableCommand {
         guard let sdkURL else { throw ValidationError("Pass --sdk.") }
         guard let version = xcodeVersion ?? located?.xcode?.version,
             let build = xcodeBuild ?? located?.xcode?.build
-        else { throw ValidationError("Couldn't detect the Xcode version; pass --xcode-version and --xcode-build.") }
+        else {
+            throw ValidationError("Couldn't detect the Xcode version; pass --xcode-version and --xcode-build.")
+        }
         return try ToolchainInfo.load(sdk: sdkURL, xcodeVersion: version, xcodeBuild: build)
     }
 }
@@ -113,18 +121,18 @@ struct Doctor: AsyncParsableCommand {
     )
 
     func run() async throws {
-        let environment = Wiring.environment
-        let configuration = try ReleaseConfiguration.load(from: environment)
-        print("✓ Environment: team \(configuration.teamID), bundle \(configuration.bundleID), key \(configuration.apiKey.keyID)")
-        let provisioner = AppStoreProvisioner(api: try Wiring.appStoreConnect(configuration.apiKey))
-        _ = try await provisioner.bundleIDResource(configuration.bundleID)
+        let variables = Wiring.environment
+        let settings = try ReleaseConfiguration.load(from: variables)
+        print("✓ Environment: team \(settings.teamID), bundle \(settings.bundleID)")
+        let provisioner = AppStoreProvisioner(api: try Wiring.appStoreConnect(settings.apiKey))
+        _ = try await provisioner.bundleIDResource(settings.bundleID)
         print("✓ Bundle ID is registered")
-        _ = try await provisioner.appID(bundleID: configuration.bundleID)
+        _ = try await provisioner.appID(bundleID: settings.bundleID)
         print("✓ App Store Connect app record exists")
-        let key = try ReleaseConfiguration.distributionKey(from: environment)
+        let key = try ReleaseConfiguration.distributionKey(from: variables)
         let certificate = try await provisioner.distributionCertificate(for: key, now: Date())
         print("✓ Distribution certificate \(certificate.id) matches ORIGIN_DISTRIBUTION_KEY")
-        _ = try RcodesignSigner.locate(environment: environment)
+        _ = try RcodesignSigner.locate(environment: variables)
         print("✓ rcodesign is on PATH")
     }
 }
@@ -133,26 +141,31 @@ struct CreateCertificate: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "create-certificate",
         abstract: "Create an Apple Distribution certificate and write its new private key to a file.",
-        discussion: "Run once. Store the key file's contents as ORIGIN_DISTRIBUTION_KEY in your secret store, then delete the file. Apple allows a small number of distribution certificates per team."
+        discussion: """
+            Run once. Store the key file's contents as ORIGIN_DISTRIBUTION_KEY in your secret store, then delete \
+            the file. Apple allows a small number of distribution certificates per team.
+            """
     )
 
     @Option(help: "Where to write the new RSA private key (created with mode 0600; must not exist).")
     var keyOutput: String
 
     func run() async throws {
-        let configuration = try ReleaseConfiguration.load(from: Wiring.environment)
+        let settings = try ReleaseConfiguration.load(from: Wiring.environment)
         let keyURL = URL(fileURLWithPath: keyOutput)
         guard !FileManager.default.fileExists(atPath: keyURL.path) else {
             throw ValidationError("\(keyOutput) already exists; refusing to overwrite a key.")
         }
         let key = try DistributionKey.generate()
-        guard FileManager.default.createFile(
-            atPath: keyURL.path,
-            contents: Data(key.pemRepresentation.utf8),
-            attributes: [.posixPermissions: 0o600]
-        ) else { throw ValidationError("Couldn't write \(keyOutput).") }
+        guard
+            FileManager.default.createFile(
+                atPath: keyURL.path,
+                contents: Data(key.pemRepresentation.utf8),
+                attributes: [.posixPermissions: 0o600]
+            )
+        else { throw ValidationError("Couldn't write \(keyOutput).") }
 
-        let provisioner = AppStoreProvisioner(api: try Wiring.appStoreConnect(configuration.apiKey))
+        let provisioner = AppStoreProvisioner(api: try Wiring.appStoreConnect(settings.apiKey))
         let id = try await provisioner.createDistributionCertificate(key: key, commonName: "origin-ios distribution")
         print("Created Apple Distribution certificate \(id). Its private key is in \(keyOutput).")
     }

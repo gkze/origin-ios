@@ -1,7 +1,9 @@
 public import Foundation
 
-/// A short-lived bearer token for Origin. Cursor issues JWTs; the `exp` claim,
-/// when readable, lets the session refresh before a request fails.
+/// A short-lived bearer token for Origin.
+///
+/// Cursor issues JWTs; the `exp` claim, when readable, lets the session refresh before a request
+/// fails.
 public struct AccessToken: Sendable, Equatable, Codable {
     public let rawValue: String
 
@@ -18,8 +20,10 @@ public struct AccessToken: Sendable, Equatable, Codable {
         try container.encode(rawValue)
     }
 
-    /// Expiry from the JWT `exp` claim. The signature is not checked: the
-    /// server is the authority, and this only schedules a refresh.
+    /// Expiry from the JWT `exp` claim.
+    ///
+    /// The signature is not checked: the server is the authority, and this only schedules a
+    /// refresh.
     public var expiresAt: Date? {
         let segments = rawValue.split(separator: ".")
         guard segments.count == 3 else { return nil }
@@ -60,7 +64,7 @@ public struct Credentials: Sendable, Equatable, Codable {
     }
 }
 
-public enum AuthError: Error, Equatable, Sendable {
+public enum AuthError: LocalizedError, Equatable, Sendable {
     case signedOut
     /// The refresh token or API key no longer works; the user must sign in again.
     case sessionExpired
@@ -68,16 +72,14 @@ public enum AuthError: Error, Equatable, Sendable {
     /// The auth host failed transiently while refreshing; credentials are kept.
     case refreshUnavailable(status: Int)
     case credentialStorage(String)
-}
 
-extension AuthError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .signedOut: "You're signed out."
         case .sessionExpired: "Your session expired. Sign in again."
         case .invalidAPIKey: "Cursor didn't accept that API key. Check that it's a personal user key."
-        case let .refreshUnavailable(status): "Cursor couldn't refresh your session (HTTP \(status)). Try again."
-        case let .credentialStorage(detail): "Couldn't access the Keychain: \(detail)"
+        case .refreshUnavailable(let status): "Cursor couldn't refresh your session (HTTP \(status)). Try again."
+        case .credentialStorage(let detail): "Couldn't access the Keychain: \(detail)"
         }
     }
 }

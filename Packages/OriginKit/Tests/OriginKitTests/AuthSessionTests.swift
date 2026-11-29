@@ -15,8 +15,8 @@ struct AuthSessionTests {
         let transport = StubTransport(respond)
         let store = InMemoryCredentialStore(stored, failSaves: failSaves)
         let api = CursorAuthAPI(transport: transport, baseURL: try #require(URL(string: "https://auth.test")))
-        let now = now
-        return (AuthSession(store: store, authAPI: api, now: { now }), store, transport)
+        let fixedNow = now
+        return (AuthSession(store: store, authAPI: api) { fixedNow }, store, transport)
     }
 
     @Test func apiKeySignInExchangesAndPersists() async throws {
@@ -114,7 +114,8 @@ struct AuthSessionTests {
     }
 
     @Test func refusedRefreshEndsTheSession() async throws {
-        let stored = Credentials(accessToken: AccessToken(makeJWT(expiresAt: now)), grant: .browserLogin(refreshToken: "r"))
+        let stored = Credentials(
+            accessToken: AccessToken(makeJWT(expiresAt: now)), grant: .browserLogin(refreshToken: "r"))
         let (session, store, _) = try makeSession(stored: stored) { _ in .status(401) }
         try await session.restore()
 
@@ -125,7 +126,8 @@ struct AuthSessionTests {
     }
 
     @Test func shouldLogoutEndsTheSession() async throws {
-        let stored = Credentials(accessToken: AccessToken(makeJWT(expiresAt: now)), grant: .browserLogin(refreshToken: "r"))
+        let stored = Credentials(
+            accessToken: AccessToken(makeJWT(expiresAt: now)), grant: .browserLogin(refreshToken: "r"))
         let (session, store, _) = try makeSession(stored: stored) { _ in
             .json(#"{"access_token":"x","shouldLogout":true}"#)
         }
@@ -136,7 +138,8 @@ struct AuthSessionTests {
     }
 
     @Test func transientRefreshFailureKeepsCredentials() async throws {
-        let stored = Credentials(accessToken: AccessToken(makeJWT(expiresAt: now)), grant: .browserLogin(refreshToken: "r"))
+        let stored = Credentials(
+            accessToken: AccessToken(makeJWT(expiresAt: now)), grant: .browserLogin(refreshToken: "r"))
         let (session, store, _) = try makeSession(stored: stored) { _ in .status(503) }
         try await session.restore()
 

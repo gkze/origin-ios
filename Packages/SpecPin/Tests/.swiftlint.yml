@@ -1,0 +1,12 @@
+# Tests state expected values as literals, keep fixtures beside the cases that
+# use them, default their helpers' parameters, and satisfy async protocol
+# requirements in fakes without awaiting.
+disabled_rules:
+  - discouraged_default_parameter
+  - number_separator
+  - async_without_await
+  - large_tuple
+  - function_body_length
+  - closure_body_length
+  - file_length
+  - type_body_length

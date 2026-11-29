@@ -1,6 +1,7 @@
 import Foundation
-@testable import OriginKit
 import Testing
+
+@testable import OriginKit
 
 struct CheckSummaryTests {
     func run(_ outcome: CheckOutcome, _ id: String = UUID().uuidString) -> CheckRun {
@@ -22,7 +23,7 @@ struct CheckSummaryTests {
     }
 
     @Test func noChecksIsDistinctFromSuccess() {
-        #expect(CheckSummary([]).overall == .none)
+        #expect(CheckSummary([]).overall == .noChecks)
     }
 }
 

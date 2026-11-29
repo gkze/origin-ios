@@ -4,25 +4,26 @@ public import OriginKit
 /// Lists for the browse hierarchy: namespaces, then a namespace's repositories.
 extension PagedList where Item == Namespace {
     public static func namespaces(_ client: any OriginClient) -> PagedList<Namespace> {
-        PagedList { (token) throws(OriginError) in try await client.namespaces(pageToken: token) }
+        PagedList { token throws(OriginError) in try await client.namespaces(pageToken: token) }
     }
 }
 
 extension PagedList where Item == Repository {
     public static func repositories(_ client: any OriginClient, owner: String) -> PagedList<Repository> {
-        PagedList { (token) throws(OriginError) in try await client.repositories(owner: owner, pageToken: token) }
+        PagedList { token throws(OriginError) in try await client.repositories(owner: owner, pageToken: token) }
     }
 }
 
 extension PagedList where Item == Branch {
     public static func branches(_ client: any OriginClient, repo: RepoRef) -> PagedList<Branch> {
-        PagedList { (token) throws(OriginError) in try await client.branches(repo, pageToken: token) }
+        PagedList { token throws(OriginError) in try await client.branches(repo, pageToken: token) }
     }
 }
 
 extension PagedList where Item == ChangedFile {
     public static func changedFiles(_ client: any OriginClient, repo: RepoRef, number: Int) -> PagedList<ChangedFile> {
-        PagedList { (token) throws(OriginError) in try await client.changedFiles(repo, number: number, pageToken: token) }
+        PagedList { token throws(OriginError) in try await client.changedFiles(repo, number: number, pageToken: token)
+        }
     }
 }
 
@@ -54,7 +55,8 @@ public final class PullRequestListModel {
         repo: RepoRef,
         filter: PullRequestListFilter
     ) -> PagedList<PullRequest> {
-        PagedList { (token) throws(OriginError) in try await client.pullRequests(repo, filter: filter, pageToken: token) }
+        PagedList { token throws(OriginError) in try await client.pullRequests(repo, filter: filter, pageToken: token)
+        }
     }
 }
 

@@ -11,7 +11,7 @@ struct PagedListTests {
     }
 
     @Test func loadsFurtherPagesFromTheLastItem() async {
-        let list = PagedList<Item> { (token) throws(OriginError) in
+        let list = PagedList<Item> { token in
             token == nil
                 ? Page(items: [Item(id: 1), Item(id: 2)], nextPageToken: "p2")
                 : Page(items: [Item(id: 3)], nextPageToken: nil)
@@ -28,7 +28,7 @@ struct PagedListTests {
     }
 
     @Test func aFailedLaterPageKeepsEarlierItems() async {
-        let list = PagedList<Item> { (token) throws(OriginError) in
+        let list = PagedList<Item> { token throws(OriginError) in
             guard token == nil else { throw .rateLimited(message: nil) }
             return Page(items: [Item(id: 1)], nextPageToken: "p2")
         }
@@ -43,7 +43,7 @@ struct PagedListTests {
 
     @Test func aFailedFirstPageClearsItems() async {
         let fail = Mutex(false)
-        let list = PagedList<Item> { (_) throws(OriginError) in
+        let list = PagedList<Item> { _ throws(OriginError) in
             if fail.withLock({ $0 }) { throw .unauthenticated }
             return Page(items: [Item(id: 1)], nextPageToken: nil)
         }
@@ -66,7 +66,10 @@ struct PullRequestDetailModelTests {
                 reviews: { [makeReview(.approve)] },
                 checkRuns: { _ in
                     Page(
-                        items: [CheckRun(id: "c", name: "ci", outcome: .failure, summary: nil, detailsURL: nil, completedAt: nil)],
+                        items: [
+                            CheckRun(
+                                id: "c", name: "ci", outcome: .failure, summary: nil, detailsURL: nil, completedAt: nil)
+                        ],
                         nextPageToken: "more"
                     )
                 }
@@ -96,7 +99,7 @@ struct PullRequestDetailModelTests {
         await model.load()
 
         #expect(model.reviews.error == .forbidden(message: "no"))
-        #expect(model.comments.value == [])
+        #expect(model.comments.value?.isEmpty == true)
         #expect(model.pullRequest.value != nil)
     }
 
@@ -143,9 +146,9 @@ struct PullRequestDetailModelTests {
     }
 
     @Test func aRejectedCommentSurfacesTheError() async throws {
-        let client = FakeOriginClient(
-            .init(addComment: { _ throws(OriginError) in throw .forbidden(message: "read-only") })
-        )
+        var script = FakeOriginClient.Script()
+        script.addComment = { _ throws(OriginError) in throw .forbidden(message: "read-only") }
+        let client = FakeOriginClient(script)
         let model = PullRequestDetailModel(client: client, repo: rocket, number: 17)
 
         try await model.addComment("Nice")
@@ -168,7 +171,9 @@ struct SignInModelTests {
 
     @Test func apiKeySignInSignsTheSessionIn() async throws {
         let session = try makeSession { _ in (200, #"{"accessToken":"a","refreshToken":"r"}"#) }
-        let model = SignInModel(session: session, poller: LoginPoller(sleep: { _ in }) { _ in .pending }, website: try #require(URL(string: "https://cursor.com")))
+        let model = SignInModel(
+            session: session, poller: LoginPoller(sleep: { _ in }, poll: { _ in .pending }),
+            website: try #require(URL(string: "https://cursor.com")))
         model.apiKey = "key"
 
         await model.signInWithAPIKey()
@@ -180,7 +185,9 @@ struct SignInModelTests {
 
     @Test func rejectedAPIKeyExplainsWhy() async throws {
         let session = try makeSession { _ in (403, nil) }
-        let model = SignInModel(session: session, poller: LoginPoller(sleep: { _ in }) { _ in .pending }, website: try #require(URL(string: "https://cursor.com")))
+        let model = SignInModel(
+            session: session, poller: LoginPoller(sleep: { _ in }, poll: { _ in .pending }),
+            website: try #require(URL(string: "https://cursor.com")))
         model.apiKey = "key"
 
         await model.signInWithAPIKey()
@@ -192,8 +199,9 @@ struct SignInModelTests {
     @Test func browserSignInPresentsTheLoginPageAndCompletesFromPolling() async throws {
         let session = try makeSession { _ in (500, nil) }
         let tokens = TokenPair(accessToken: "a", refreshToken: "r")
-        let poller = LoginPoller(sleep: { _ in await Task.yield() }) { _ in .complete(tokens) }
-        let model = SignInModel(session: session, poller: poller, website: try #require(URL(string: "https://cursor.com")))
+        let poller = LoginPoller(sleep: { _ in await Task.yield() }, poll: { _ in .complete(tokens) })
+        let model = SignInModel(
+            session: session, poller: poller, website: try #require(URL(string: "https://cursor.com")))
 
         let url = model.startBrowserSignIn()
 
@@ -206,8 +214,9 @@ struct SignInModelTests {
 
     @Test func cancellingBrowserSignInReturnsToIdle() async throws {
         let session = try makeSession { _ in (500, nil) }
-        let poller = LoginPoller(sleep: { try await Task.sleep(for: $0) }) { _ in .pending }
-        let model = SignInModel(session: session, poller: poller, website: try #require(URL(string: "https://cursor.com")))
+        let poller = LoginPoller(sleep: { try await Task.sleep(for: $0) }, poll: { _ in .pending })
+        let model = SignInModel(
+            session: session, poller: poller, website: try #require(URL(string: "https://cursor.com")))
 
         model.startBrowserSignIn()
         model.cancelBrowserSignIn()

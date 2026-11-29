@@ -8,12 +8,12 @@ public enum Loadable<Value: Sendable>: Sendable {
     case failed(OriginError)
 
     public var value: Value? {
-        if case let .loaded(value) = self { return value }
+        if case .loaded(let value) = self { return value }
         return nil
     }
 
     public var error: OriginError? {
-        if case let .failed(error) = self { return error }
+        if case .failed(let error) = self { return error }
         return nil
     }
 }

@@ -7,9 +7,9 @@ public enum SpecPinError: Error, Equatable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case let .fileNameMismatch(lockFile, specFile):
+        case .fileNameMismatch(let lockFile, let specFile):
             "Lock pins '\(lockFile)' but the target's specification is '\(specFile)'."
-        case let .digestMismatch(file, pinned, actual):
+        case .digestMismatch(let file, let pinned, let actual):
             """
             '\(file)' does not match its pin.
               pinned sha256: \(pinned)

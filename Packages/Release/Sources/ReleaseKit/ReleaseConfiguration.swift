@@ -21,8 +21,9 @@ public struct AppStoreConnectKey: Sendable {
 }
 
 /// The private key of the Apple Distribution certificate that signs builds.
-/// Apple only ever returns the certificate; the key is created once by
-/// `origin-release create-certificate` and kept in a secret store.
+///
+/// Apple only ever returns the certificate; the key is created once by `origin-release
+/// create-certificate` and kept in a secret store.
 public struct DistributionKey: Sendable {
     let privateKey: _RSA.Signing.PrivateKey
 
@@ -53,9 +54,9 @@ public enum ReleaseConfigurationError: Error, Equatable, CustomStringConvertible
 
     public var description: String {
         switch self {
-        case let .missing(names):
+        case .missing(let names):
             "Missing required environment variables: \(names.joined(separator: ", ")). See README › TestFlight."
-        case let .invalid(name, reason):
+        case .invalid(let name, let reason):
             "\(name) is invalid: \(reason)."
         }
     }
@@ -91,20 +92,21 @@ public struct ReleaseConfiguration: Sendable {
         let keyID = reader.required("ASC_KEY_ID")
         let issuerID = reader.required("ASC_ISSUER_ID")
         let privateKey = try reader.inlineOrFile("ASC_PRIVATE_KEY", readFile: readFile)
-        let teamID = reader.required("APPLE_TEAM_ID")
-        let bundleID = reader.required("ORIGIN_BUNDLE_ID")
+        let team = reader.required("APPLE_TEAM_ID")
+        let bundle = reader.required("ORIGIN_BUNDLE_ID")
         try reader.finish()
 
-        guard teamID.wholeMatch(of: /[A-Z0-9]{10}/) != nil else {
+        guard team.wholeMatch(of: /[A-Z0-9]{10}/) != nil else {
             throw .invalid(name: "APPLE_TEAM_ID", reason: "expected 10 uppercase letters or digits")
         }
-        guard bundleID.wholeMatch(of: /[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+/) != nil else {
-            throw .invalid(name: "ORIGIN_BUNDLE_ID", reason: "expected a reverse-DNS identifier such as com.example.app")
+        guard bundle.wholeMatch(of: /[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+/) != nil else {
+            throw .invalid(
+                name: "ORIGIN_BUNDLE_ID", reason: "expected a reverse-DNS identifier such as com.example.app")
         }
         return Self(
             apiKey: try AppStoreConnectKey(keyID: keyID, issuerID: issuerID, privateKeyPEM: privateKey),
-            teamID: teamID,
-            bundleID: bundleID
+            teamID: team,
+            bundleID: bundle
         )
     }
 

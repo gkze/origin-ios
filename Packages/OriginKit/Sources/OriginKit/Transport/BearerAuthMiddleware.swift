@@ -2,9 +2,10 @@ public import Foundation
 public import HTTPTypes
 public import OpenAPIRuntime
 
-/// Sends the session's access token and, when Origin answers 401, renews it
-/// and retries the request once. Requests with single-use bodies are not
-/// retried, because their body cannot be sent twice.
+/// Sends the session's access token and, when Origin answers 401, renews it and retries the request
+/// once.
+///
+/// Requests with single-use bodies are not retried, because their body cannot be sent twice.
 public struct BearerAuthMiddleware: ClientMiddleware {
     private let session: AuthSession
 
@@ -16,7 +17,7 @@ public struct BearerAuthMiddleware: ClientMiddleware {
         _ request: HTTPRequest,
         body: HTTPBody?,
         baseURL: URL,
-        operationID: String,
+        operationID _: String,
         next: @concurrent @Sendable (HTTPRequest, HTTPBody?, URL) async throws -> (HTTPResponse, HTTPBody?)
     ) async throws -> (HTTPResponse, HTTPBody?) {
         let token = try await session.accessToken()

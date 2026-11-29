@@ -30,9 +30,9 @@ struct LoadableView<Value: Sendable, Content: View>: View {
         case .idle, .loading:
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case let .failed(error):
+        case .failed(let error):
             ErrorStateView(error: error, retry: reload)
-        case let .loaded(value):
+        case .loaded(let value):
             content(value)
         }
     }
@@ -53,7 +53,7 @@ struct PagedListView<Item: Identifiable & Sendable, Row: View>: View {
                 switch list.phase {
                 case .idle, .loadingFirstPage:
                     ProgressView()
-                case let .failed(error):
+                case .failed(let error):
                     ErrorStateView(error: error) { await list.refresh() }
                 case .loaded, .loadingNextPage, .nextPageFailed:
                     ContentUnavailableView(
@@ -82,7 +82,7 @@ struct PagedListView<Item: Identifiable & Sendable, Row: View>: View {
         switch list.phase {
         case .loadingNextPage:
             ProgressView().frame(maxWidth: .infinity)
-        case let .nextPageFailed(error):
+        case .nextPageFailed(let error):
             VStack(alignment: .leading, spacing: 8) {
                 Text(error.localizedDescription).font(.footnote).foregroundStyle(.secondary)
                 Button("Load More") { Task { await list.loadNextPage() } }
@@ -136,6 +136,15 @@ struct StateBadge: View {
 }
 
 extension CheckOutcome {
+    var title: String {
+        switch self {
+        case .pending: "Pending"
+        case .success: "Passed"
+        case .neutral: "Neutral"
+        case .failure: "Failed"
+        }
+    }
+
     var systemImage: String {
         switch self {
         case .pending: "clock"

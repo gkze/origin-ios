@@ -40,7 +40,7 @@ struct ChangedFilesView: View {
         case .modified: "modified"
         case .renamed: "renamed"
         case .copied: "copied"
-        case let .other(raw): raw
+        case .other(let raw): raw
         }
     }
 }
@@ -55,40 +55,59 @@ struct FileDiffView: View {
                 ContentUnavailableView(
                     "No Diff",
                     systemImage: "doc.questionmark",
-                    description: Text("Origin didn't include a text diff, usually because the file is binary or very large.")
+                    description: Text(
+                        "Origin didn't include a text diff, usually because the file is binary or very large."
+                    )
                 )
-            case let .success(hunks):
+            case .success(let hunks):
                 ScrollView([.vertical, .horizontal]) {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(hunks.enumerated()), id: \.offset) { _, hunk in
-                            Text("@@ -\(hunk.oldStart),\(hunk.oldCount) +\(hunk.newStart),\(hunk.newCount) @@ \(hunk.section)")
-                                .font(.caption.monospaced())
-                                .foregroundStyle(.secondary)
-                                .padding(.vertical, 4)
-                                .padding(.horizontal, 8)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(Color.blue.opacity(0.08))
-                            ForEach(Array(hunk.lines.enumerated()), id: \.offset) { _, line in
-                                DiffLineRow(line: line)
-                            }
+                            DiffHunkView(hunk: hunk)
                         }
                     }
                 }
             case .failure:
-                ScrollView([.vertical, .horizontal]) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label("Showing the raw patch: it couldn't be parsed.", systemImage: "exclamationmark.triangle")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                        Text(file.patch ?? "").font(.caption.monospaced()).textSelection(.enabled)
-                    }
-                    .padding()
-                }
+                rawPatch
             }
         }
-        .navigationTitle((file.path as NSString).lastPathComponent)
+        .navigationTitle(fileName(file.path))
         .navigationBarTitleDisplayMode(.inline)
     }
+
+    private var rawPatch: some View {
+        ScrollView([.vertical, .horizontal]) {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Showing the raw patch: it couldn't be parsed.", systemImage: "exclamationmark.triangle")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Text(file.patch ?? "").font(.caption.monospaced()).textSelection(.enabled)
+            }
+            .padding()
+        }
+    }
+}
+
+struct DiffHunkView: View {
+    let hunk: DiffHunk
+
+    var body: some View {
+        Text("@@ -\(hunk.oldStart),\(hunk.oldCount) +\(hunk.newStart),\(hunk.newCount) @@ \(hunk.section)")
+            .font(.caption.monospaced())
+            .foregroundStyle(.secondary)
+            .padding(.vertical, 4)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.blue.opacity(0.08))
+        ForEach(Array(hunk.lines.enumerated()), id: \.offset) { _, line in
+            DiffLineRow(line: line)
+        }
+    }
+}
+
+/// The last path component of a repository path.
+func fileName(_ path: String) -> String {
+    path.split(separator: "/").last.map(String.init) ?? path
 }
 
 struct DiffLineRow: View {
@@ -143,7 +162,7 @@ struct FileBrowserView: View {
     var body: some View {
         LoadableView(state: model.content, reload: model.load) { content in
             switch content {
-            case let .directory(entries):
+            case .directory(let entries):
                 if entries.isEmpty {
                     ContentUnavailableView("Empty Directory", systemImage: "folder")
                 } else {
@@ -153,16 +172,16 @@ struct FileBrowserView: View {
                             NavigationLink(value: Route.browse(model.repo, path: entry.path, gitRef: model.gitRef)) {
                                 Label(entry.name, systemImage: entry.kind == .directory ? "folder.fill" : "doc.text")
                             }
-                        case let .other(kind):
+                        case .other(let kind):
                             Label("\(entry.name) (\(kind))", systemImage: "link").foregroundStyle(.secondary)
                         }
                     }
                 }
-            case let .file(file):
+            case .file(let file):
                 FileContentView(file: file)
             }
         }
-        .navigationTitle(model.path.isEmpty ? model.repo.name : (model.path as NSString).lastPathComponent)
+        .navigationTitle(model.path.isEmpty ? model.repo.name : fileName(model.path))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let gitRef = model.gitRef {

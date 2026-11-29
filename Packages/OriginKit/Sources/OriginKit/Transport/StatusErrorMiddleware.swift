@@ -7,7 +7,7 @@ import OriginAPI
 /// `google.rpc.Status` message Origin puts in error bodies.
 public struct StatusErrorMiddleware: ClientMiddleware {
     /// Error bodies are short status objects; anything larger is not one.
-    static let maxErrorBodyBytes = 64 * 1024
+    static let maxErrorBodyBytes = 1 << 16
 
     public init() {}
 
@@ -15,7 +15,7 @@ public struct StatusErrorMiddleware: ClientMiddleware {
         _ request: HTTPRequest,
         body: HTTPBody?,
         baseURL: URL,
-        operationID: String,
+        operationID _: String,
         next: @concurrent @Sendable (HTTPRequest, HTTPBody?, URL) async throws -> (HTTPResponse, HTTPBody?)
     ) async throws -> (HTTPResponse, HTTPBody?) {
         let (response, responseBody) = try await next(request, body, baseURL)
@@ -31,19 +31,20 @@ public struct StatusErrorMiddleware: ClientMiddleware {
 
 extension OriginError {
     init(status: Int, message: String?) {
-        let message = message.flatMap { $0.isEmpty ? nil : $0 }
-        switch status {
-        case 400: self = .invalidRequest(message: message)
-        case 401: self = .unauthenticated
-        case 403: self = .forbidden(message: message)
-        case 404: self = .notFound(message: message)
-        case 429: self = .rateLimited(message: message)
-        default: self = .server(status: status, message: message)
+        let detail = message.flatMap { $0.isEmpty ? nil : $0 }
+        switch HTTPResponse.Status(code: status) {
+        case .badRequest: self = .invalidRequest(message: detail)
+        case .unauthorized: self = .unauthenticated
+        case .forbidden: self = .forbidden(message: detail)
+        case .notFound: self = .notFound(message: detail)
+        case .tooManyRequests: self = .rateLimited(message: detail)
+        default: self = .server(status: status, message: detail)
         }
     }
 
-    /// Classifies anything thrown while performing an operation. OpenAPIRuntime
-    /// wraps middleware, transport, and decoding errors in `ClientError`.
+    /// Classifies anything thrown while performing an operation.
+    ///
+    /// OpenAPIRuntime wraps middleware, transport, and decoding errors in `ClientError`.
     init(_ error: any Error) {
         switch error {
         case let error as Self:
@@ -55,7 +56,7 @@ extension OriginError {
                 switch error {
                 case .signedOut, .sessionExpired: .unauthenticated
                 case .invalidAPIKey: .unauthenticated
-                case let .refreshUnavailable(status): .server(status: status, message: "Couldn't refresh your session.")
+                case .refreshUnavailable(let status): .server(status: status, message: "Couldn't refresh your session.")
                 case .credentialStorage: .transport(error.localizedDescription)
                 }
         case is DecodingError:

@@ -20,12 +20,12 @@ private func nonEmpty(_ value: String?) -> String? {
 
 extension Page {
     init<Wire>(
-        _ wire: [Wire]?,
+        _ wire: [Wire],
         next: String?,
         transform: (Wire) throws(OriginError) -> Item
     ) throws(OriginError) {
         var items: [Item] = []
-        for element in wire ?? [] { items.append(try transform(element)) }
+        for element in wire { items.append(try transform(element)) }
         self.init(items: items, nextPageToken: nonEmpty(next))
     }
 }
@@ -85,12 +85,12 @@ extension Actor {
 }
 
 extension PullRequestState {
-    init(state: String?, draft: Bool?, merged: Bool?) {
-        if merged == true {
+    init(state: String?, draft: Bool, merged: Bool) {
+        if merged {
             self = .merged
         } else if state == "closed" {
             self = .closed
-        } else if draft == true {
+        } else if draft {
             self = .draft
         } else {
             self = .open
@@ -107,7 +107,7 @@ extension PullRequest {
             number: number,
             title: wire.title ?? "",
             body: wire.body ?? "",
-            state: PullRequestState(state: wire.state, draft: wire.draft, merged: wire.merged),
+            state: PullRequestState(state: wire.state, draft: wire.draft ?? false, merged: wire.merged ?? false),
             author: Actor(wire.author?.value1),
             headRef: nonEmpty(wire.head?.value1.ref),
             headSHA: nonEmpty(wire.head?.value1.sha),

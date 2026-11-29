@@ -2,7 +2,9 @@ import Foundation
 import OriginKit
 import SwiftUI
 
-/// Every pushed screen. Values are IDs, so destinations load their own data.
+/// Every pushed screen.
+///
+/// Values are IDs, so destinations load their own data.
 enum Route: Hashable {
     case namespace(String)
     case repository(RepoRef)
@@ -16,21 +18,21 @@ enum Route: Hashable {
     @ViewBuilder
     func destination(client: any OriginClient) -> some View {
         switch self {
-        case let .namespace(slug):
+        case .namespace(let slug):
             RepositoryListView(client: client, owner: slug)
-        case let .repository(ref):
+        case .repository(let ref):
             RepositoryView(client: client, ref: ref)
-        case let .pullRequests(ref):
+        case .pullRequests(let ref):
             PullRequestListView(client: client, repo: ref)
-        case let .pullRequest(ref, number):
+        case .pullRequest(let ref, let number):
             PullRequestDetailView(client: client, repo: ref, number: number)
-        case let .changedFiles(ref, number):
+        case .changedFiles(let ref, let number):
             ChangedFilesView(client: client, repo: ref, number: number)
-        case let .fileDiff(file):
+        case .fileDiff(let file):
             FileDiffView(file: file)
-        case let .branches(ref):
+        case .branches(let ref):
             BranchListView(client: client, repo: ref)
-        case let .browse(ref, path, gitRef):
+        case .browse(let ref, let path, let gitRef):
             FileBrowserView(client: client, repo: ref, path: path, gitRef: gitRef)
         }
     }

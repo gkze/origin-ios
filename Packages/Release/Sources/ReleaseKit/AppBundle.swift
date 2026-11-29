@@ -1,18 +1,19 @@
 public import Foundation
 
-/// Build facts App Store ingestion reads from `DT*` Info.plist keys. Xcode
-/// writes these; xtool does not, so the release tool stamps them from the
-/// Darwin SDK that xtool extracted from Xcode.xip.
+/// Build facts App Store ingestion reads from `DT*` Info.plist keys.
+///
+/// Xcode writes these; xtool does not, so the release tool stamps them from the Darwin SDK that
+/// xtool extracted from Xcode.xip.
 public struct ToolchainInfo: Sendable, Equatable {
     /// e.g. `27.1`
     public let sdkVersion: String
     /// e.g. `iphoneos27.1`
     public let sdkName: String
-    /// The SDK's `ProductBuildVersion`, e.g. `23B74`.
+    /// The SDK's `ProductBuildVersion`, for example `23B74`.
     public let sdkBuild: String
-    /// Xcode's version as `DTXcode` encodes it, e.g. `2710` for 27.1.
+    /// Xcode's version as `DTXcode` encodes it, for example `2710` for 27.1.
     public let xcode: String
-    /// Xcode's build number, e.g. `18B5065a`.
+    /// Xcode's build number, for example `18B5065a`.
     public let xcodeBuild: String
 
     public init(sdkVersion: String, sdkName: String, sdkBuild: String, xcode: String, xcodeBuild: String) {
@@ -26,13 +27,9 @@ public struct ToolchainInfo: Sendable, Equatable {
     /// Reads `SDKSettings.json` and `SystemVersion.plist` from an
     /// `iPhoneOS.sdk` directory.
     public static func load(sdk: URL, xcodeVersion: String, xcodeBuild: String) throws -> Self {
-        struct Settings: Decodable {
-            let Version: String  // swiftlint:disable:this identifier_name
-            let CanonicalName: String  // swiftlint:disable:this identifier_name
-        }
         let settingsURL = sdk.appending(path: "SDKSettings.json")
         let versionURL = sdk.appending(path: "System/Library/CoreServices/SystemVersion.plist")
-        guard let settings = try? JSONDecoder().decode(Settings.self, from: Data(contentsOf: settingsURL)) else {
+        guard let settings = try? JSONDecoder().decode(SDKSettings.self, from: Data(contentsOf: settingsURL)) else {
             throw ReleaseError.toolchain("can't read \(settingsURL.path)")
         }
         guard let data = try? Data(contentsOf: versionURL),
@@ -40,8 +37,8 @@ public struct ToolchainInfo: Sendable, Equatable {
             let build = plist["ProductBuildVersion"] as? String
         else { throw ReleaseError.toolchain("can't read ProductBuildVersion from \(versionURL.path)") }
         return Self(
-            sdkVersion: settings.Version,
-            sdkName: settings.CanonicalName,
+            sdkVersion: settings.version,
+            sdkName: settings.canonicalName,
             sdkBuild: build,
             xcode: try dtXcode(xcodeVersion),
             xcodeBuild: xcodeBuild
@@ -58,6 +55,17 @@ public struct ToolchainInfo: Sendable, Equatable {
         let patch = parts.count > 2 ? parts[2] ?? 0 : 0
         guard minor < 10, patch < 10 else { throw ReleaseError.toolchain("Xcode version '\(version)' is out of range") }
         return String(format: "%02d%d%d", major, minor, patch)
+    }
+}
+
+/// The fields read from an SDK's `SDKSettings.json`.
+private struct SDKSettings: Decodable {
+    let version: String
+    let canonicalName: String
+
+    enum CodingKeys: String, CodingKey {
+        case version = "Version"
+        case canonicalName = "CanonicalName"
     }
 }
 
@@ -103,8 +111,9 @@ public struct InfoPlistStamp: Sendable {
     }
 }
 
-/// Entitlements for an App Store build. Keys must be a subset of the App
-/// Store profile's; `beta-reports-active` enables TestFlight.
+/// Entitlements for an App Store build.
+///
+/// Keys must be a subset of the App Store profile's; `beta-reports-active` enables TestFlight.
 public struct AppStoreEntitlements: Sendable {
     public let teamID: String
     public let bundleID: String

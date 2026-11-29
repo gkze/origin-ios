@@ -1,0 +1,16 @@
+.DS_Store
+.build/
+.swiftpm/
+/xtool/
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+DerivedData/
+
+# Release artifacts and signing material: never commit.
+/dist/
+*.ipa
+*.p8
+*.p12
+*.pem
+*.mobileprovision

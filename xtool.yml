@@ -1,0 +1,6 @@
+version: 1
+# Development installs through `xtool dev` sign with an `XTL-<team>.` prefix
+# on this ID. TestFlight builds use it as-is and must match ORIGIN_BUNDLE_ID.
+bundleID: com.gkze.origin
+product: OriginApp
+infoPath: Resources/Info.plist

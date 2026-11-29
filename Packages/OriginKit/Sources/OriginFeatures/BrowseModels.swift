@@ -20,6 +20,12 @@ extension PagedList where Item == Branch {
     }
 }
 
+extension PagedList where Item == ChangedFile {
+    public static func changedFiles(_ client: any OriginClient, repo: RepoRef, number: Int) -> PagedList<ChangedFile> {
+        PagedList { (token) throws(OriginError) in try await client.changedFiles(repo, number: number, pageToken: token) }
+    }
+}
+
 /// A repository's pull requests under the selected state filter.
 @MainActor
 @Observable

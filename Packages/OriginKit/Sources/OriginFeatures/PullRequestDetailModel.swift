@@ -47,12 +47,6 @@ public final class PullRequestDetailModel {
         self.number = number
     }
 
-    public func makeFilesList() -> PagedList<ChangedFile> {
-        PagedList { [client, repo, number] (token) throws(OriginError) in
-            try await client.changedFiles(repo, number: number, pageToken: token)
-        }
-    }
-
     /// Loads the pull request, then its checks, reviews, and comments
     /// concurrently. A failing section does not fail the others.
     public func load() async {

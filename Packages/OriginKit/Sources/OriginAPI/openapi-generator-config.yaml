@@ -1,0 +1,21 @@
+# Generates only the operations the app uses; extend the list to expose more.
+generate:
+  - types
+  - client
+accessModifier: public
+namingStrategy: idiomatic
+filter:
+  operations:
+    - OriginService_ListNamespaces
+    - OriginService_ListRepos
+    - OriginService_GetRepo
+    - OriginService_ListBranches
+    - OriginService_ListPullRequests
+    - OriginService_GetPullRequest
+    - OriginService_ListPullRequestFiles
+    - OriginService_ListPullRequestReviews
+    - OriginService_CreatePullRequestReview
+    - OriginService_ListPullRequestComments
+    - OriginService_CreatePullRequestComment
+    - OriginService_ListCheckRunsForCommit
+    - OriginService_GetContents

@@ -47,7 +47,7 @@ let package = Package(
             capability: .command(
                 intent: .custom(
                     verb: "spec-pin",
-                    description: "Verify or re-fetch hash-pinned API specifications"
+                    description: "Re-download and re-pin vendored API specifications"
                 ),
                 permissions: [
                     .writeToPackageDirectory(reason: "Rewrites the vendored spec and its lock file on update"),

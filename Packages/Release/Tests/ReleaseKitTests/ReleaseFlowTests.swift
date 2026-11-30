@@ -155,23 +155,23 @@ struct ProvisioningTests {
 
     @Test func requiresARegisteredBundleIDAndAppRecord() async throws {
         let asc = StubAppStoreConnect([
-            route(.get, "/v1/bundleIds") { _ in Fixtures.bundleIDs("com.gkze.origin.widget") },
+            route(.get, "/v1/bundleIds") { _ in Fixtures.bundleIDs("com.gkze.origin-ios.widget") },
             route(.get, "/v1/apps") { _ in #"{"data":[],\#(Fixtures.links)}"# },
         ])
         let provisioner = AppStoreProvisioner(api: try asc.client(key: Fixtures.ascKey()))
 
-        await #expect(throws: ReleaseError.bundleIDNotRegistered("com.gkze.origin")) {
-            _ = try await provisioner.bundleIDResource("com.gkze.origin")
+        await #expect(throws: ReleaseError.bundleIDNotRegistered("com.gkze.origin-ios")) {
+            _ = try await provisioner.bundleIDResource("com.gkze.origin-ios")
         }
-        await #expect(throws: ReleaseError.appRecordMissing(bundleID: "com.gkze.origin")) {
-            _ = try await provisioner.appID(bundleID: "com.gkze.origin")
+        await #expect(throws: ReleaseError.appRecordMissing(bundleID: "com.gkze.origin-ios")) {
+            _ = try await provisioner.appID(bundleID: "com.gkze.origin-ios")
         }
     }
 
     @Test func confirmsTheConfiguredBundleIDAndApp() async throws {
         let asc = StubAppStoreConnect([
-            route(.get, "/v1/bundleIds") { _ in Fixtures.bundleIDs("com.gkze.origin") },
-            route(.get, "/v1/apps") { _ in Fixtures.apps("com.gkze.origin") },
+            route(.get, "/v1/bundleIds") { _ in Fixtures.bundleIDs("com.gkze.origin-ios") },
+            route(.get, "/v1/apps") { _ in Fixtures.apps("com.gkze.origin-ios") },
         ])
 
         try await AppStoreProvisioner(api: asc.client(key: Fixtures.ascKey())).confirm(Fixtures.target)
@@ -181,8 +181,8 @@ struct ProvisioningTests {
 
     @Test func refusesAnAppOtherThanTheConfiguredOne() async throws {
         let asc = StubAppStoreConnect([
-            route(.get, "/v1/bundleIds") { _ in Fixtures.bundleIDs("com.gkze.origin") },
-            route(.get, "/v1/apps") { _ in Fixtures.apps("com.gkze.origin", id: "999") },
+            route(.get, "/v1/bundleIds") { _ in Fixtures.bundleIDs("com.gkze.origin-ios") },
+            route(.get, "/v1/apps") { _ in Fixtures.apps("com.gkze.origin-ios", id: "999") },
         ])
 
         await #expect(
@@ -194,7 +194,7 @@ struct ProvisioningTests {
 
     @Test func refusesABundleIDResourceOtherThanTheConfiguredOne() async throws {
         let asc = StubAppStoreConnect([
-            route(.get, "/v1/bundleIds") { _ in Fixtures.bundleIDs("com.gkze.origin", id: "OTHER") }
+            route(.get, "/v1/bundleIds") { _ in Fixtures.bundleIDs("com.gkze.origin-ios", id: "OTHER") }
         ])
 
         await #expect(
@@ -212,11 +212,11 @@ struct ProvisioningTests {
 
         await #expect(throws: (any Error).self) {
             _ = try await AppStoreProvisioner(api: asc.client(key: Fixtures.ascKey())).appID(
-                bundleID: "com.gkze.origin")
+                bundleID: "com.gkze.origin-ios")
         }
         do {
             _ = try await AppStoreProvisioner(api: asc.client(key: Fixtures.ascKey())).appID(
-                bundleID: "com.gkze.origin")
+                bundleID: "com.gkze.origin-ios")
         } catch {
             #expect(String(describing: error).contains("Key revoked"))
         }
@@ -275,8 +275,8 @@ struct TestFlightReleaseTests {
         let polls = Mutex(0)
 
         let asc = StubAppStoreConnect([
-            route(.get, "/v1/bundleIds") { _ in Fixtures.bundleIDs("com.gkze.origin") },
-            route(.get, "/v1/apps") { _ in Fixtures.apps("com.gkze.origin") },
+            route(.get, "/v1/bundleIds") { _ in Fixtures.bundleIDs("com.gkze.origin-ios") },
+            route(.get, "/v1/apps") { _ in Fixtures.apps("com.gkze.origin-ios") },
             route(.get, "/v1/certificates") { _ in
                 Fixtures.certificates([("CERT1", certificate, "2099-01-01T00:00:00Z")])
             },
@@ -322,7 +322,7 @@ struct TestFlightReleaseTests {
             uploader: BuildUploader(api: api, sender: sender, sleep: noDelay, log: quiet),
             log: quiet
         )
-        let source = try makeApp(bundleID: "com.gkze.origin")
+        let source = try makeApp(bundleID: "com.gkze.origin-ios")
         let ipa = source.deletingLastPathComponent().appending(path: "dist/OriginApp.ipa")
 
         let outcome = try await release.run(

@@ -77,13 +77,44 @@ struct ReleaseConfigurationTests {
         _ = try ReleaseConfiguration.distributionKey(from: ["ORIGIN_DISTRIBUTION_KEY": key.pemRepresentation])
     }
 
-    /// The committed release target is valid and names the bundle ID xtool builds.
+    /// The committed release target names the bundle ID xtool builds. Its `appID` is either the
+    /// new app's numeric Apple ID or the TODO placeholder, which `decode` (and so `doctor`) rejects.
     @Test func committedReleaseTargetMatchesXtoolYML() throws {
-        let committed = try ReleaseTarget.decode(Data(contentsOf: Self.repositoryRoot.appending(path: "release.json")))
+        let data = try Data(contentsOf: Self.repositoryRoot.appending(path: "release.json"))
+        let committed = try JSONDecoder().decode(ReleaseTarget.self, from: data)
         let xtool = try String(contentsOf: Self.repositoryRoot.appending(path: "xtool.yml"), encoding: .utf8)
         let bundleLine = try #require(xtool.split(separator: "\n").first { $0.hasPrefix("bundleID:") })
         #expect(bundleLine.dropFirst("bundleID:".count).trimmingCharacters(in: .whitespaces) == committed.bundleID)
-        #expect(committed.appID == "6840801264")
+        #expect(committed.bundleID == "com.gkze.origin-ios")
+        if committed.appID.hasPrefix("TODO") {
+            #expect(throws: ReleaseConfigurationError.self) { try ReleaseTarget.decode(data) }
+        } else {
+            #expect(try ReleaseTarget.decode(data) == committed)
+        }
+    }
+
+    @Test func rejectsThePlaceholderAppID() throws {
+        let json = """
+            {"teamID":"ABCDE12345","bundleID":"com.example.app","bundleIDResourceID":"X",
+             "appID":"TODO_NEW_APP_STORE_CONNECT_APPLE_ID","apiKeyID":"K","apiIssuerID":"I"}
+            """
+        #expect {
+            try ReleaseTarget.decode(Data(json.utf8))
+        } throws: { error in
+            guard case .invalid(let name, let reason) = error as? ReleaseConfigurationError else { return false }
+            return name == "appID" && reason.contains("placeholder")
+        }
+    }
+
+    /// The committed marketing version is SemVer, the form `InfoPlistStamp` requires.
+    @Test func committedMarketingVersionIsSemVer() throws {
+        let plist = try #require(
+            PropertyListSerialization.propertyList(
+                from: Data(contentsOf: Self.repositoryRoot.appending(path: "Resources/Info.plist")), format: nil
+            ) as? [String: Any])
+        let version = try #require(plist["CFBundleShortVersionString"] as? String)
+        #expect(version.wholeMatch(of: /[0-9]+\.[0-9]+\.[0-9]+/) != nil)
+        #expect(plist["CFBundleDisplayName"] as? String == "Origin")
     }
 
     /// Info.plist carries actool's icon keys, and xtool.yml ships every compiled icon file to the
@@ -207,9 +238,9 @@ struct BundlePreparationTests {
     }
 
     @Test func stampsBuildNumberAndToolchain() throws {
-        let stamp = InfoPlistStamp(bundleID: "com.gkze.origin", buildNumber: "42", toolchain: toolchain)
+        let stamp = InfoPlistStamp(bundleID: "com.gkze.origin-ios", buildNumber: "42", toolchain: toolchain)
         let stamped = try stamp.apply(to: [
-            "CFBundleIdentifier": "com.gkze.origin",
+            "CFBundleIdentifier": "com.gkze.origin-ios",
             "CFBundleShortVersionString": "0.1.0",
             "CFBundleVersion": "1",
         ])
@@ -220,11 +251,19 @@ struct BundlePreparationTests {
     }
 
     @Test func refusesABundleIDMismatch() {
-        let stamp = InfoPlistStamp(bundleID: "com.gkze.origin", buildNumber: "1", toolchain: toolchain)
+        let stamp = InfoPlistStamp(bundleID: "com.gkze.origin-ios", buildNumber: "1", toolchain: toolchain)
         #expect(throws: ReleaseError.self) {
             try stamp.apply(to: [
-                "CFBundleIdentifier": "XTL-ABC.com.gkze.origin", "CFBundleShortVersionString": "0.1.0",
+                "CFBundleIdentifier": "XTL-ABC.com.gkze.origin-ios", "CFBundleShortVersionString": "0.1.0",
             ])
+        }
+    }
+
+    @Test(arguments: ["1.0", "1", "v0.0.1", "0.0.1-beta", "01.0.0"])
+    func refusesNonSemVerMarketingVersions(version: String) {
+        let stamp = InfoPlistStamp(bundleID: "a.b", buildNumber: "1", toolchain: toolchain)
+        #expect(throws: ReleaseError.self) {
+            try stamp.apply(to: ["CFBundleIdentifier": "a.b", "CFBundleShortVersionString": version])
         }
     }
 
@@ -232,14 +271,14 @@ struct BundlePreparationTests {
     func refusesInvalidBuildNumbers(buildNumber: String) {
         let stamp = InfoPlistStamp(bundleID: "a.b", buildNumber: buildNumber, toolchain: toolchain)
         #expect(throws: ReleaseError.self) {
-            try stamp.apply(to: ["CFBundleIdentifier": "a.b", "CFBundleShortVersionString": "1.0"])
+            try stamp.apply(to: ["CFBundleIdentifier": "a.b", "CFBundleShortVersionString": "0.1.0"])
         }
     }
 
     @Test func entitlementsEnableTestFlightAndDisableDebugging() throws {
-        let data = try AppStoreEntitlements(teamID: "ABCDE12345", bundleID: "com.gkze.origin").xml()
+        let data = try AppStoreEntitlements(teamID: "ABCDE12345", bundleID: "com.gkze.origin-ios").xml()
         let plist = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
-        #expect(plist["application-identifier"] as? String == "ABCDE12345.com.gkze.origin")
+        #expect(plist["application-identifier"] as? String == "ABCDE12345.com.gkze.origin-ios")
         #expect(plist["com.apple.developer.team-identifier"] as? String == "ABCDE12345")
         #expect(plist["get-task-allow"] as? Bool == false)
         #expect(plist["beta-reports-active"] as? Bool == true)

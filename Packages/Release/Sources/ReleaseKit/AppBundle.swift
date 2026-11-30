@@ -95,8 +95,13 @@ public struct InfoPlistStamp: Sendable {
         guard buildNumber.wholeMatch(of: /[0-9]+(\.[0-9]+){0,2}/) != nil else {
             throw ReleaseError.appBundle("build number '\(buildNumber)' must be up to three dot-separated integers")
         }
-        guard plist["CFBundleShortVersionString"] is String else {
+        guard let marketingVersion = plist["CFBundleShortVersionString"] as? String else {
             throw ReleaseError.appBundle("Info.plist has no CFBundleShortVersionString")
+        }
+        // Marketing versions are SemVer MAJOR.MINOR.PATCH (README › Versioning).
+        guard marketingVersion.wholeMatch(of: /(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)/) != nil else {
+            throw ReleaseError.appBundle(
+                "CFBundleShortVersionString '\(marketingVersion)' must be SemVer MAJOR.MINOR.PATCH, such as 0.0.1")
         }
         var stamped = plist
         stamped["CFBundleVersion"] = buildNumber

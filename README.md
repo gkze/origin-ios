@@ -133,7 +133,7 @@ xtool dev build      # build only; the app is at xtool/OriginApp.app
 `xtool dev build` works as is. To build the app package with plain `swift build` against the Darwin SDK
 on Swift 6.4, add `--build-system native`.
 
-xtool's development installs prefix the bundle ID (`XTL-<team>.com.gkze.origin`). TestFlight builds
+xtool's development installs prefix the bundle ID (`XTL-<team>.com.gkze.origin-ios`). TestFlight builds
 don't.
 
 ### Signing team
@@ -169,20 +169,31 @@ committed in [`release.json`](release.json):
 | Field | Value | What it is |
 | --- | --- | --- |
 | `teamID` | `Z9U7HS5RY9` | George's individual Apple Developer team |
-| `bundleID` | `com.gkze.origin` | Registered App ID "Origin" (no capabilities); must match `xtool.yml` |
-| `bundleIDResourceID` | `2V9MRA6VSK` | App Store Connect resource ID of that App ID |
-| `appID` | `6840801264` | The App Store Connect app "Origin for Cursor" (SKU `origin-ios`, en-US) |
+| `bundleID` | `com.gkze.origin-ios` | Registered App ID "Origin" (no capabilities); must match `xtool.yml` |
+| `bundleIDResourceID` | `H469XQA97H` | App Store Connect resource ID of that App ID |
+| `appID` | `TODO_NEW_APP_STORE_CONNECT_APPLE_ID` | **TODO:** the new App Store Connect app's numeric Apple ID (App Information). `doctor` and `testflight` refuse to run until it's set. |
 | `apiKeyID` | `R5W34XRLN3` | App Store Connect API key "origin-release" (Team Key, App Manager) |
 | `apiIssuerID` | `a8466951-4674-4727-9481-1c9fb76ffd5e` | The team's API issuer ID |
 
 Before it signs anything, `origin-release` confirms that App Store Connect reports this exact bundle ID
-resource and app for `com.gkze.origin`. It refuses to continue on any mismatch, so an upload can only
-attach to app `6840801264`.
+resource and app for `com.gkze.origin-ios`. It refuses to continue on any mismatch, so an upload can
+only attach to the app in `appID`.
 
-The store listing is named "Origin for Cursor" ("Origin" was taken). The home-screen name stays
-`CFBundleDisplayName` = "Origin", from `Resources/Info.plist`. The two are independent, and Apple
-allows them to differ. `CFBundleShortVersionString` is `1.0`, matching the iOS 1.0 version in Prepare for
-Submission.
+The home-screen name is `CFBundleDisplayName` = "Origin" (and `CFBundleName` = "Origin"), from
+`Resources/Info.plist`. The App Store listing name is set in App Store Connect and is independent of it.
+
+The earlier App ID `com.gkze.origin` (`2V9MRA6VSK`) and app `6840801264` ("Origin for Cursor") are
+retired. `dev.gkze.origin` (`3T5BX3PCTV`) was also registered by mistake and is unused.
+
+### Versioning
+
+- **Marketing version** (`CFBundleShortVersionString`) is [SemVer](https://semver.org) `MAJOR.MINOR.PATCH`,
+  starting at `0.0.1`. Its single source is `Resources/Info.plist`; bump it there in the commit that
+  starts a release. `origin-release` refuses any other form, and a test checks the committed value.
+- **Build number** (`CFBundleVersion`) comes only from `origin-release testflight --build-number N`
+  (the committed `1` is a placeholder for development builds). Keep it a single integer that increases
+  with every upload, across all marketing versions, so it never has to reset. App Store Connect rejects a
+  build number it has already seen for the same version.
 
 ### Secrets
 

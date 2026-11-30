@@ -108,6 +108,12 @@ public struct ReleaseTarget: Sendable, Equatable, Codable {
         guard target.bundleID.wholeMatch(of: /[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+/) != nil else {
             throw .invalid(name: "bundleID", reason: "expected a reverse-DNS identifier such as com.example.app")
         }
+        if target.appID.hasPrefix("TODO") {
+            throw .invalid(
+                name: "appID",
+                reason: "release.json still has the placeholder '\(target.appID)'; set it to the new app's "
+                    + "numeric Apple ID from App Store Connect › App Information")
+        }
         guard target.appID.wholeMatch(of: /[0-9]+/) != nil else {
             throw .invalid(
                 name: "appID", reason: "expected the numeric Apple ID from App Store Connect › App Information")

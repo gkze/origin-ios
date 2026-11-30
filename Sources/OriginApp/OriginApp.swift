@@ -20,7 +20,7 @@ struct OriginApp: App {
         let transport = URLSessionTransport()
         let authAPI = CursorAuthAPI(transport: transport)
         let session = AuthSession(
-            store: KeychainCredentialStore(service: "com.gkze.origin.credentials"),
+            store: KeychainCredentialStore(service: "com.gkze.origin-ios.credentials"),
             authAPI: authAPI
         )
         return AppModel(

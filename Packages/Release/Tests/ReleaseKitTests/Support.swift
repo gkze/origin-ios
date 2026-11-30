@@ -101,7 +101,7 @@ enum Fixtures {
 
     static let target = ReleaseTarget(
         teamID: "ABCDE12345",
-        bundleID: "com.gkze.origin",
+        bundleID: "com.gkze.origin-ios",
         bundleIDResourceID: "BUNDLE1",
         appID: "1234567890",
         apiKeyID: "KEY1234567",

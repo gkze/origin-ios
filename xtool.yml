@@ -1,7 +1,7 @@
 version: 1
 # Development installs through `xtool dev` sign with an `XTL-<team>.` prefix
 # on this ID. TestFlight builds use it as-is and must match release.json.
-bundleID: com.gkze.origin
+bundleID: com.gkze.origin-ios
 product: OriginApp
 infoPath: Resources/Info.plist
 # actool output for Resources/Assets.xcassets, copied to the bundle root. xtool

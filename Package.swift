@@ -33,6 +33,16 @@ let package = Package(
                 .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
                 .enableUpcomingFeature("InferIsolatedConformances"),
                 .treatAllWarnings(as: .error),
+            ],
+            linkerSettings: [
+                // xtool's lld link stamps LC_BUILD_VERSION sdk = the deployment target (18.0), and App
+                // Store Connect rejects that (ITMS-90725: must be built with the iOS 26 SDK or later).
+                // A later -platform_version wins in lld, so restate it with the SDK the build uses.
+                // Keep the SDK value in step with xtool's Darwin SDK (Xcode 27.2's iPhoneOS27.2.sdk).
+                .unsafeFlags(
+                    ["-Xlinker", "-platform_version", "-Xlinker", "ios", "-Xlinker", "18.0", "-Xlinker", "27.2"],
+                    .when(platforms: [.iOS])
+                )
             ]
         )
     ]

@@ -57,6 +57,9 @@ public struct RcodesignSigner: AppSigner {
             "--pem-file", keyFile.path,
             "--pem-file", certificateFile.path,
             "--entitlements-xml-file", entitlementsFile.path,
+            // iOS App Store signatures don't need a secure timestamp (Xcode omits it too),
+            // and the TSA server isn't reachable from every build host.
+            "--timestamp-url", "none",
             app.path,
         ]
         try await process.runToCompletion()

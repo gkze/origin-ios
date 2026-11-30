@@ -1,6 +1,13 @@
 version: 1
 # Development installs through `xtool dev` sign with an `XTL-<team>.` prefix
-# on this ID. TestFlight builds use it as-is and must match ORIGIN_BUNDLE_ID.
+# on this ID. TestFlight builds use it as-is and must match release.json.
 bundleID: com.gkze.origin
 product: OriginApp
 infoPath: Resources/Info.plist
+# actool output for Resources/Assets.xcassets, copied to the bundle root. xtool
+# can't compile asset catalogs, so regenerate these on a Mac (see README › App
+# icon) and copy partial.plist's icon keys into Resources/Info.plist.
+resources:
+  - Resources/Compiled/Assets.car
+  - Resources/Compiled/AppIcon60x60@2x.png
+  - Resources/Compiled/AppIcon76x76@2x~ipad.png

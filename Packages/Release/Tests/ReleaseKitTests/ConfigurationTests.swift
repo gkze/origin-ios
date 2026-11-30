@@ -85,6 +85,60 @@ struct ReleaseConfigurationTests {
         #expect(bundleLine.dropFirst("bundleID:".count).trimmingCharacters(in: .whitespaces) == committed.bundleID)
         #expect(committed.appID == "6840801264")
     }
+
+    /// Info.plist carries actool's icon keys, and xtool.yml ships every compiled icon file to the
+    /// bundle root, so the icon Info.plist names is the one the bundle contains.
+    @Test func appIconWiringMatchesActoolOutput() throws {
+        func icons(_ path: String) throws -> IconKeys {
+            try PropertyListDecoder().decode(
+                IconKeys.self, from: Data(contentsOf: Self.repositoryRoot.appending(path: path)))
+        }
+        let actool = try icons("Resources/Compiled/partial.plist")
+        #expect(try icons("Resources/Info.plist") == actool)
+        #expect(actool.iPhone.primary.name == "AppIcon")
+
+        let xtool = try String(contentsOf: Self.repositoryRoot.appending(path: "xtool.yml"), encoding: .utf8)
+        let resources = Set(
+            xtool.split(separator: "\n").drop { !$0.hasPrefix("resources:") }.dropFirst()
+                .prefix { $0.hasPrefix("  - ") }
+                .map { String($0.dropFirst("  - ".count)) }
+        )
+        let compiled = try FileManager.default.contentsOfDirectory(
+            atPath: Self.repositoryRoot.appending(path: "Resources/Compiled").path
+        )
+        let shipped = Set(compiled.filter { $0 != "partial.plist" }.map { "Resources/Compiled/\($0)" })
+        #expect(resources == shipped)
+        #expect(resources.contains("Resources/Compiled/Assets.car"))
+    }
+}
+
+/// The icon keys actool writes to `partial.plist`.
+private struct IconKeys: Decodable, Equatable {
+    let iPhone: BundleIcons
+    let iPad: BundleIcons
+
+    enum CodingKeys: String, CodingKey {
+        case iPhone = "CFBundleIcons"
+        case iPad = "CFBundleIcons~ipad"
+    }
+}
+
+private struct BundleIcons: Decodable, Equatable {
+    let primary: PrimaryIcon
+
+    enum CodingKeys: String, CodingKey {
+        case primary = "CFBundlePrimaryIcon"
+    }
+}
+
+private struct PrimaryIcon: Decodable, Equatable {
+    let files: [String]
+    let name: String
+
+    enum CodingKeys: String, CodingKey {
+        case files = "CFBundleIconFiles"
+        case name = "CFBundleIconName"
+    }
 }
 
 struct AppStoreConnectDateTranscoderTests {

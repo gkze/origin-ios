@@ -196,24 +196,43 @@ committed. `.gitignore` excludes `*.p8` and `*.pem`.
 
 ### Remaining one-time steps
 
-1. **Xcode 27.1 `.xip`.** Download it and run `xtool setup`, choosing login mode **0: API Key** with key
+1. **Xcode `.xip`.** Download it and run `xtool setup`, choosing login mode **0: API Key** with key
    `R5W34XRLN3`, issuer `a8466951-…`, and the `.p8` path. See [Build and run on a device](#build-and-run-on-a-device-with-xtool).
-   Its SDK supplies the `DT*` build metadata.
-2. **Distribution certificate.** Run this once:
+   Its SDK supplies the `DT*` build metadata. Done on George's machine with Xcode 27.2.
+2. **Distribution certificate.** Done: `XM66436Y7S` (Apple Distribution, valid until 2027-11-29).
+   `create-certificate` is idempotent. With the key configured, it reuses the unexpired certificate
+   that matches the key and registers one only if none matches:
 
    ```sh
    export ASC_KEY_PATH=~/secrets/AuthKey_R5W34XRLN3.p8
-   swift run --package-path Packages/Release origin-release create-certificate \
-     --key-output ~/secrets/origin-distribution.pem
+   export ORIGIN_DISTRIBUTION_KEY_PATH=~/secrets/origin-distribution.pem
+   swift run --package-path Packages/Release origin-release create-certificate   # reports XM66436Y7S
    ```
 
-   It generates an RSA-2048 key on your machine and registers an Apple Distribution certificate for
-   it. Keep the key file in your secret store, and pass its path as `ORIGIN_DISTRIBUTION_KEY_PATH`. If
-   the App Manager key can't create certificates or profiles (HTTP 403), create an Admin key and change
-   `apiKeyID` in `release.json`.
+   Without a configured key, `--key-output <path>` generates a new RSA-2048 key, writes it with mode
+   0600, and registers a certificate for it. Keep that file in your secret store.
 3. **rcodesign.** Install
    [apple-codesign 0.29 or later](https://github.com/indygreg/apple-platform-rs/releases) and put
    `rcodesign` on `PATH`.
+
+### App icon
+
+The source catalog is `Resources/Assets.xcassets`, with a single 1024 × 1024 `AppIcon`. xtool can't
+compile asset catalogs, so its output is committed under `Resources/Compiled/`. `xtool.yml` copies
+`Assets.car` and the two fallback PNGs to the bundle root, and `Resources/Info.plist` carries actool's
+`CFBundleIcons` and `CFBundleIcons~ipad` keys (`CFBundleIconName` = `AppIcon`). A test fails if
+`Info.plist` or `xtool.yml` drifts from `Resources/Compiled`.
+
+After changing the icon, regenerate on a Mac with Xcode:
+
+```sh
+xcrun actool Resources/Assets.xcassets --compile Resources/Compiled \
+  --platform iphoneos --minimum-deployment-target 18.0 --target-device iphone --target-device ipad \
+  --app-icon AppIcon --output-partial-info-plist Resources/Compiled/partial.plist
+```
+
+Then copy any changed keys from `partial.plist` into `Resources/Info.plist`, and list any new files in
+`xtool.yml`.
 
 ### Release
 
@@ -239,28 +258,21 @@ Options:
 
 Blocking the first TestFlight upload:
 
-1. **Xcode 27.1 `.xip` and the Darwin SDK.** Nothing iOS-side can build until `xtool setup` turns the
-   `.xip` into the Darwin SDK. That also unblocks the first compile of the SwiftUI target and the `DT*`
-   metadata.
-2. **App icon.** An asset-catalog icon has to be compiled once with `actool` on a Mac (see below).
-3. **Distribution certificate.** Run `create-certificate` once. It needs the `.p8` and works on Linux.
-4. **Decisions.** Is the CLI's browser sign-in flow acceptable for this app, and may Origin's and
+1. **First upload not yet attempted.** The Darwin SDK (Xcode 27.2), the distribution certificate, and
+   the compiled icon are in place. Run `doctor`, then `testflight`.
+2. **Decisions.** Is the CLI's browser sign-in flow acceptable for this app, and may Origin's and
    Apple's OpenAPI documents be vendored in a public repo? Neither blocks the upload mechanics, but both
    should be settled before external testers.
 
 Other known gaps:
 
-- **Not yet built for iOS.** The app target has never been compiled. This repository was produced on a
-  Linux VM without the Darwin SDK, which needs George's Xcode `.xip`, and xtool can't run in that VM's
-  sandbox. `OriginKit`, `Release`, and `SpecPin` build and pass their tests on Linux. The SwiftUI views
-  are written against iOS 18 APIs, but they're unverified until the first `xtool dev build`.
+- **iOS build runs only on George's machine.** `xtool dev build` passes there (Darwin SDK from Xcode 27.2).
+  The Linux checks build and test `OriginKit`, `Release`, and `SpecPin` but can't type-check the app
+  target; see the `apple_framework_type_name_collision` lint rule.
 - **Live Origin API unverified.** Tests decode the pinned spec's own response examples through the
   generated client. No request has gone to the live API yet, because the VM's injected session token is
   rejected by Origin's REST API. Confirm the first sign-in and listing on a device.
-- **App icon.** None yet. App Store processing requires an asset-catalog app icon (`Assets.car` with
-  `CFBundleIconName`). xtool can't compile asset catalogs, and its `iconPath` writes a loose PNG, which
-  TestFlight is likely to reject. Compile `Assets.car` once with `actool` on any Mac, then add it as a
-  top-level resource in `xtool.yml` with `CFBundleIconName` in `Resources/Info.plist`.
+- **Icon regeneration needs a Mac.** See [App icon](#app-icon).
 - **Strict enums.** The generated client decodes Origin and App Store Connect string enums strictly. If
   the server adds a value, such as a new check-run conclusion, decoding that response fails with
   "unexpected response". swift-openapi-generator has no open-enum option for inline enums.

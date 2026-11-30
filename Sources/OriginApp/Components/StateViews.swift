@@ -164,7 +164,7 @@ extension CheckOutcome {
     }
 }
 
-extension Actor {
+extension OriginActor {
     var systemImage: String {
         switch kind {
         case .user: "person.circle"

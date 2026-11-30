@@ -5,7 +5,7 @@ import Foundation
 /// `LiveOriginClient` implements it over the generated REST client; feature
 /// tests substitute fakes.
 public protocol OriginClient: Sendable {
-    func namespaces(pageToken: String?) async throws(OriginError) -> Page<Namespace>
+    func namespaces(pageToken: String?) async throws(OriginError) -> Page<OriginNamespace>
     func repositories(owner: String, pageToken: String?) async throws(OriginError) -> Page<Repository>
     func repository(_ repo: RepoRef) async throws(OriginError) -> Repository
     func branches(_ repo: RepoRef, pageToken: String?) async throws(OriginError) -> Page<Branch>

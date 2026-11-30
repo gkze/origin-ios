@@ -33,7 +33,7 @@ struct LiveOriginClientTests {
 
         let page = try await client.namespaces(pageToken: nil)
 
-        #expect(page.items == [Namespace(slug: "acme", kind: .team), Namespace(slug: "jane", kind: .user)])
+        #expect(page.items == [OriginNamespace(slug: "acme", kind: .team), OriginNamespace(slug: "jane", kind: .user)])
         #expect(page.nextPageToken == nil)
         let request = try #require(transport.requests.first)
         #expect(request.pathWithoutQuery == "/v1/origin/namespaces")
@@ -70,7 +70,7 @@ struct LiveOriginClientTests {
         #expect(pull.number == 17)
         #expect(pull.state == .open)
         #expect(pull.title == "Add launch telemetry")
-        #expect(pull.author == Actor(kind: .user, displayName: "jane@acme.dev"))
+        #expect(pull.author == OriginActor(kind: .user, displayName: "jane@acme.dev"))
         #expect(pull.headSHA == "9a41f0c3d2b8e7f6a5c4d3e2f1b0a9c8d7e6f5a4")
         #expect(pull.labels == ["bug"])
         let query = try #require(transport.requests.first).queryItems

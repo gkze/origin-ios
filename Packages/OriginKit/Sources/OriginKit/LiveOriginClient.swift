@@ -38,11 +38,11 @@ public struct LiveOriginClient: OriginClient {
         }
     }
 
-    public func namespaces(pageToken: String?) async throws(OriginError) -> Page<Namespace> {
+    public func namespaces(pageToken: String?) async throws(OriginError) -> Page<OriginNamespace> {
         let body = try await perform {
             try await api.originServiceListNamespaces(query: .init(pageToken: pageToken)).ok.body.json
         }
-        return try Page(body.namespaces ?? [], next: body.nextPageToken, transform: Namespace.init)
+        return try Page(body.namespaces ?? [], next: body.nextPageToken, transform: OriginNamespace.init)
     }
 
     public func repositories(owner: String, pageToken: String?) async throws(OriginError) -> Page<Repository> {

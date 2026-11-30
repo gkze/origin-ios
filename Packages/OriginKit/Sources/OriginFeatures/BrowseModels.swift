@@ -2,8 +2,8 @@ public import Observation
 public import OriginKit
 
 /// Lists for the browse hierarchy: namespaces, then a namespace's repositories.
-extension PagedList where Item == Namespace {
-    public static func namespaces(_ client: any OriginClient) -> PagedList<Namespace> {
+extension PagedList where Item == OriginNamespace {
+    public static func namespaces(_ client: any OriginClient) -> PagedList<OriginNamespace> {
         PagedList { token throws(OriginError) in try await client.namespaces(pageToken: token) }
     }
 }

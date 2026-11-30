@@ -26,7 +26,7 @@ public struct Page<Item: Sendable>: Sendable {
 
 extension Page: Equatable where Item: Equatable {}
 
-public struct Namespace: Identifiable, Hashable, Sendable {
+public struct OriginNamespace: Identifiable, Hashable, Sendable {
     public enum Kind: Hashable, Sendable { case user, team, unknown }
 
     public let slug: String
@@ -81,7 +81,7 @@ public struct Branch: Identifiable, Hashable, Sendable {
 /// Who performed an action.
 ///
 /// Origin actors are users, apps, or service accounts.
-public struct Actor: Hashable, Sendable {
+public struct OriginActor: Hashable, Sendable {
     public enum Kind: Hashable, Sendable { case user, app, serviceAccount, unknown }
 
     public let kind: Kind
@@ -110,7 +110,7 @@ public struct PullRequest: Identifiable, Hashable, Sendable {
     public let title: String
     public let body: String
     public let state: PullRequestState
-    public let author: Actor?
+    public let author: OriginActor?
     public let headRef: String?
     public let headSHA: String?
     public let baseRef: String?
@@ -129,7 +129,7 @@ public struct PullRequest: Identifiable, Hashable, Sendable {
         title: String,
         body: String,
         state: PullRequestState,
-        author: Actor?,
+        author: OriginActor?,
         headRef: String?,
         headSHA: String?,
         baseRef: String?,
@@ -200,7 +200,7 @@ public enum ReviewVerdict: Hashable, Sendable, CaseIterable {
 
 public struct Review: Identifiable, Hashable, Sendable {
     public let id: String
-    public let author: Actor?
+    public let author: OriginActor?
     public let verdict: ReviewVerdict?
     public let body: String
     public let submittedAt: Date?
@@ -208,7 +208,7 @@ public struct Review: Identifiable, Hashable, Sendable {
 
     public init(
         id: String,
-        author: Actor?,
+        author: OriginActor?,
         verdict: ReviewVerdict?,
         body: String,
         submittedAt: Date?,
@@ -226,7 +226,7 @@ public struct Review: Identifiable, Hashable, Sendable {
 public struct ReviewComment: Identifiable, Hashable, Sendable {
     public let id: String
     public let threadID: String?
-    public let author: Actor?
+    public let author: OriginActor?
     public let body: String
     public let createdAt: Date?
     /// File the thread is anchored to; `nil` for general discussion.
@@ -236,7 +236,7 @@ public struct ReviewComment: Identifiable, Hashable, Sendable {
     public init(
         id: String,
         threadID: String?,
-        author: Actor?,
+        author: OriginActor?,
         body: String,
         createdAt: Date?,
         path: String?,

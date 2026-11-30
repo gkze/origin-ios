@@ -30,7 +30,7 @@ extension Page {
     }
 }
 
-extension Namespace {
+extension OriginNamespace {
     init(_ wire: Schemas.NamespaceListing) throws(OriginError) {
         let owner = try required(wire.namespace, "namespace")
         let kind: Kind =
@@ -69,7 +69,7 @@ extension Branch {
     }
 }
 
-extension Actor {
+extension OriginActor {
     init?(_ wire: Schemas.OriginActor?) {
         guard let wire else { return nil }
         if let user = wire.user {
@@ -108,7 +108,7 @@ extension PullRequest {
             title: wire.title ?? "",
             body: wire.body ?? "",
             state: PullRequestState(state: wire.state, draft: wire.draft ?? false, merged: wire.merged ?? false),
-            author: Actor(wire.author?.value1),
+            author: OriginActor(wire.author?.value1),
             headRef: nonEmpty(wire.head?.value1.ref),
             headSHA: nonEmpty(wire.head?.value1.sha),
             baseRef: nonEmpty(wire.base?.value1.ref),
@@ -159,7 +159,7 @@ extension Review {
     init(_ wire: Schemas.PullRequestReview) throws(OriginError) {
         self.init(
             id: try required(nonEmpty(wire.id), "review.id"),
-            author: Actor(wire.author?.value1),
+            author: OriginActor(wire.author?.value1),
             verdict: wire.verdict.map(ReviewVerdict.init),
             body: wire.body ?? "",
             submittedAt: wire.submittedAt,
@@ -175,7 +175,7 @@ extension ReviewComment {
         self.init(
             id: try required(nonEmpty(wire.id), "comment.id"),
             threadID: nonEmpty(thread?.id),
-            author: Actor(wire.author),
+            author: OriginActor(wire.author),
             body: wire.body ?? "",
             createdAt: wire.createdAt,
             path: nonEmpty(thread?.path),

@@ -1,11 +1,12 @@
 import Foundation
-import OriginAPI
 import OriginFeatures
 import OriginKit
 import SwiftUI
 
+import enum OriginAPI.OriginAPISpecPin
+
 struct NamespaceListView: View {
-    @State private var list: PagedList<Namespace>
+    @State private var list: PagedList<OriginNamespace>
     @State private var showingAccount = false
 
     init(client: any OriginClient) {

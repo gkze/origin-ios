@@ -22,7 +22,7 @@ final class FakeOriginClient: OriginClient {
         var addComment: @Sendable (String) throws(OriginError) -> ReviewComment = { _ throws(OriginError) in
             throw .notFound(message: nil)
         }
-        var namespaces: @Sendable (String?) throws(OriginError) -> Page<Namespace> = { _ in
+        var namespaces: @Sendable (String?) throws(OriginError) -> Page<OriginNamespace> = { _ in
             Page(items: [], nextPageToken: nil)
         }
     }
@@ -43,7 +43,7 @@ final class FakeOriginClient: OriginClient {
         return script.withLock { $0 }
     }
 
-    func namespaces(pageToken: String?) async throws(OriginError) -> Page<Namespace> {
+    func namespaces(pageToken: String?) async throws(OriginError) -> Page<OriginNamespace> {
         try record("namespaces(\(pageToken ?? "nil"))").namespaces(pageToken)
     }
 

@@ -131,8 +131,8 @@ don't.
 
 xtool has no team setting in `xtool.yml`, and no `DEVELOPMENT_TEAM` build setting. For development
 builds, the team is the one your `xtool auth login` credential belongs to. An App Store Connect API key
-always belongs to exactly one team. For TestFlight builds, the team is the `APPLE_TEAM_ID` environment
-variable. That's the single value to fill in once you know it.
+always belongs to exactly one team. For TestFlight builds, the team is `teamID` in `release.json`
+(`Z9U7HS5RY9`). Run `xtool setup` with the same team's API key so both agree.
 
 ## Ship to TestFlight
 
@@ -145,63 +145,77 @@ by `origin-release` (`Packages/Release`). It's a typed Swift CLI that runs on Li
    [App Store Connect OpenAPI spec](https://developer.apple.com/sample-code/app-store-connect/app-store-connect-openapi-specification.zip),
    pinned by hash.
 2. Copies `xtool/OriginApp.app` into `dist/` and checks that its `CFBundleIdentifier` equals
-   `ORIGIN_BUNDLE_ID`. It sets `CFBundleVersion` to `--build-number` and stamps the Xcode and SDK `DT*`
+   `bundleID` in `release.json`. It sets `CFBundleVersion` to `--build-number` and stamps the Xcode and SDK `DT*`
    keys from xtool's Darwin SDK. App Store ingestion reads those keys, and xtool doesn't write them.
 3. Embeds the profile, signs with [rcodesign](https://github.com/indygreg/apple-platform-rs) using
    App Store entitlements (`beta-reports-active`, no `get-task-allow`), and zips `dist/OriginApp.ipa`.
 4. Uploads the IPA through the App Store Connect build upload API, using presigned parts and an MD5
    commit, then waits until Apple reports `COMPLETE` or `FAILED`.
 
-### One-time setup in George's Apple developer account
+### Release target
 
-The account is an individual Apple Developer Program membership, so George is its Account Holder.
+The App Store Connect side is set up in George's individual team. Its non-secret identifiers are
+committed in [`release.json`](release.json):
 
-1. **Team ID.** Copy it from [developer.apple.com/account](https://developer.apple.com/account) ›
-   Membership details. It's 10 characters, such as `ABCDE12345`. This becomes `APPLE_TEAM_ID`.
-2. **App Store Connect API key.** In [App Store Connect](https://appstoreconnect.apple.com) › Users and
-   Access › Integrations › App Store Connect API › **Team Keys**, generate a key with the **App Manager**
-   role. That's the role xtool documents. If certificate or profile creation returns 403, use **Admin**.
-   Note the **Key ID** and **Issuer ID**, and download the `.p8` file. Apple lets you download it only
-   once. The same key serves `xtool setup` and `origin-release`.
-3. **Bundle ID.** In Certificates, Identifiers & Profiles › Identifiers, register an explicit App ID
-   `com.gkze.origin` for iOS. If you choose another ID, also change `bundleID` in `xtool.yml`.
-4. **App record.** In App Store Connect › Apps › **New App**, create an iOS app with that bundle ID. The
-   App Store Connect API can't create app records.
-5. **Xcode 27.1 `.xip`.** Downloaded as in the xtool setup above. Its SDK supplies the `DT*` build
-   metadata.
-6. **Distribution certificate.** Run this once:
+| Field | Value | What it is |
+| --- | --- | --- |
+| `teamID` | `Z9U7HS5RY9` | George's individual Apple Developer team |
+| `bundleID` | `com.gkze.origin` | Registered App ID "Origin" (no capabilities); must match `xtool.yml` |
+| `bundleIDResourceID` | `2V9MRA6VSK` | App Store Connect resource ID of that App ID |
+| `appID` | `6840801264` | The App Store Connect app "Origin for Cursor" (SKU `origin-ios`, en-US) |
+| `apiKeyID` | `R5W34XRLN3` | App Store Connect API key "origin-release" (Team Key, App Manager) |
+| `apiIssuerID` | `a8466951-4674-4727-9481-1c9fb76ffd5e` | The team's API issuer ID |
 
-   ```sh
-   export ASC_KEY_ID=… ASC_ISSUER_ID=… ASC_PRIVATE_KEY_PATH=~/secrets/AuthKey_XXXX.p8
-   export APPLE_TEAM_ID=… ORIGIN_BUNDLE_ID=com.gkze.origin
-   swift run --package-path Packages/Release origin-release create-certificate --key-output ~/secrets/origin-distribution.pem
-   ```
+Before it signs anything, `origin-release` confirms that App Store Connect reports this exact bundle ID
+resource and app for `com.gkze.origin`. It refuses to continue on any mismatch, so an upload can only
+attach to app `6840801264`.
 
-   It generates an RSA-2048 key, which never leaves your machine, and registers an Apple Distribution
-   certificate for it. Store the key file's contents as the `ORIGIN_DISTRIBUTION_KEY` secret.
-7. **rcodesign.** Install
-   [apple-codesign 0.29 or later](https://github.com/indygreg/apple-platform-rs/releases) and put
-   `rcodesign` on `PATH`.
+The store listing is named "Origin for Cursor" ("Origin" was taken). The home-screen name stays
+`CFBundleDisplayName` = "Origin", from `Resources/Info.plist`. The two are independent, and Apple
+allows them to differ. `CFBundleShortVersionString` is `1.0`, matching the iOS 1.0 version in Prepare for
+Submission.
 
-### Environment
+### Secrets
 
-`origin-release` reads only environment variables, so nothing secret or account-specific is committed.
+Only the private keys are secret. They come from the environment at release time and are never
+committed. `.gitignore` excludes `*.p8` and `*.pem`.
 
 | Variable | Value |
 | --- | --- |
-| `ASC_KEY_ID` | App Store Connect API key ID |
-| `ASC_ISSUER_ID` | App Store Connect issuer ID |
-| `ASC_PRIVATE_KEY` or `ASC_PRIVATE_KEY_PATH` | The `.p8` key, inline or as a file path |
-| `APPLE_TEAM_ID` | Your 10-character team ID |
-| `ORIGIN_BUNDLE_ID` | `com.gkze.origin`, which must match `xtool.yml` |
-| `ORIGIN_DISTRIBUTION_KEY` or `ORIGIN_DISTRIBUTION_KEY_PATH` | The PEM key from `create-certificate` |
+| `ASC_KEY_PATH` (or `ASC_KEY` with the contents) | Path to `AuthKey_R5W34XRLN3.p8` |
+| `ORIGIN_DISTRIBUTION_KEY_PATH` (or `ORIGIN_DISTRIBUTION_KEY`) | The PEM key from `create-certificate` |
+
+### Remaining one-time steps
+
+1. **Xcode 27.1 `.xip`.** Download it and run `xtool setup`, choosing login mode **0: API Key** with key
+   `R5W34XRLN3`, issuer `a8466951-…`, and the `.p8` path. See [Build and run on a device](#build-and-run-on-a-device-with-xtool).
+   Its SDK supplies the `DT*` build metadata.
+2. **Distribution certificate.** Run this once:
+
+   ```sh
+   export ASC_KEY_PATH=~/secrets/AuthKey_R5W34XRLN3.p8
+   swift run --package-path Packages/Release origin-release create-certificate \
+     --key-output ~/secrets/origin-distribution.pem
+   ```
+
+   It generates an RSA-2048 key on your machine and registers an Apple Distribution certificate for
+   it. Keep the key file in your secret store, and pass its path as `ORIGIN_DISTRIBUTION_KEY_PATH`. If
+   the App Manager key can't create certificates or profiles (HTTP 403), create an Admin key and change
+   `apiKeyID` in `release.json`.
+3. **rcodesign.** Install
+   [apple-codesign 0.29 or later](https://github.com/indygreg/apple-platform-rs/releases) and put
+   `rcodesign` on `PATH`.
 
 ### Release
 
+Run from the repository root, so `release.json` is found. Pass `--config <path>` otherwise.
+
 ```sh
+export ASC_KEY_PATH=~/secrets/AuthKey_R5W34XRLN3.p8
+export ORIGIN_DISTRIBUTION_KEY_PATH=~/secrets/origin-distribution.pem
 xtool dev build --configuration release
 swift run --package-path Packages/Release origin-release doctor        # read-only checks
-swift run --package-path Packages/Release origin-release testflight --build-number 7
+swift run --package-path Packages/Release origin-release testflight --build-number 1
 ```
 
 Options:
@@ -213,6 +227,19 @@ Options:
   version string is set in `Resources/Info.plist`.
 
 ## Status and known gaps
+
+Blocking the first TestFlight upload:
+
+1. **Xcode 27.1 `.xip` and the Darwin SDK.** Nothing iOS-side can build until `xtool setup` turns the
+   `.xip` into the Darwin SDK. That also unblocks the first compile of the SwiftUI target and the `DT*`
+   metadata.
+2. **App icon.** An asset-catalog icon has to be compiled once with `actool` on a Mac (see below).
+3. **Distribution certificate.** Run `create-certificate` once. It needs the `.p8` and works on Linux.
+4. **Decisions.** Is the CLI's browser sign-in flow acceptable for this app, and may Origin's and
+   Apple's OpenAPI documents be vendored in a public repo? Neither blocks the upload mechanics, but both
+   should be settled before external testers.
+
+Other known gaps:
 
 - **Not yet built for iOS.** The app target has never been compiled. This repository was produced on a
   Linux VM without the Darwin SDK, which needs George's Xcode `.xip`, and xtool can't run in that VM's

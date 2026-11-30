@@ -46,6 +46,23 @@ public struct AppStoreProvisioner: Sendable {
         return app.id
     }
 
+    /// Confirms that the bundle ID and app pinned in `release.json` are the ones App Store Connect
+    /// has for the bundle ID, so a release can never attach to another app.
+    public func confirm(_ target: ReleaseTarget) async throws {
+        let resource = try await bundleIDResource(target.bundleID)
+        guard resource == target.bundleIDResourceID else {
+            throw ReleaseError.targetMismatch(
+                field: "bundleIDResourceID",
+                configured: target.bundleIDResourceID,
+                actual: resource
+            )
+        }
+        let app = try await appID(bundleID: target.bundleID)
+        guard app == target.appID else {
+            throw ReleaseError.targetMismatch(field: "appID", configured: target.appID, actual: app)
+        }
+    }
+
     /// The unexpired Apple Distribution certificate whose public key is `key`'s.
     public func distributionCertificate(for key: DistributionKey, now: Date) async throws -> DistributionCertificate {
         let response = try await api.certificatesGetCollection(

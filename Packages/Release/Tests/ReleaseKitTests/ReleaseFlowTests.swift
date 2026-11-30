@@ -95,6 +95,42 @@ struct ProvisioningTests {
         }
     }
 
+    @Test func confirmsTheConfiguredBundleIDAndApp() async throws {
+        let asc = StubAppStoreConnect([
+            route(.get, "/v1/bundleIds") { _ in Fixtures.bundleIDs("com.gkze.origin") },
+            route(.get, "/v1/apps") { _ in Fixtures.apps("com.gkze.origin") },
+        ])
+
+        try await AppStoreProvisioner(api: asc.client(key: Fixtures.ascKey())).confirm(Fixtures.target)
+
+        #expect(asc.requests.allSatisfy { $0.method == .get })
+    }
+
+    @Test func refusesAnAppOtherThanTheConfiguredOne() async throws {
+        let asc = StubAppStoreConnect([
+            route(.get, "/v1/bundleIds") { _ in Fixtures.bundleIDs("com.gkze.origin") },
+            route(.get, "/v1/apps") { _ in Fixtures.apps("com.gkze.origin", id: "999") },
+        ])
+
+        await #expect(
+            throws: ReleaseError.targetMismatch(field: "appID", configured: Fixtures.target.appID, actual: "999")
+        ) {
+            try await AppStoreProvisioner(api: asc.client(key: Fixtures.ascKey())).confirm(Fixtures.target)
+        }
+    }
+
+    @Test func refusesABundleIDResourceOtherThanTheConfiguredOne() async throws {
+        let asc = StubAppStoreConnect([
+            route(.get, "/v1/bundleIds") { _ in Fixtures.bundleIDs("com.gkze.origin", id: "OTHER") }
+        ])
+
+        await #expect(
+            throws: ReleaseError.targetMismatch(field: "bundleIDResourceID", configured: "BUNDLE1", actual: "OTHER")
+        ) {
+            try await AppStoreProvisioner(api: asc.client(key: Fixtures.ascKey())).confirm(Fixtures.target)
+        }
+    }
+
     @Test func surfacesAppleErrorDetails() async throws {
         let asc = StubAppStoreConnect([
             route(.get, "/v1/apps", status: 401) { _ in #"{"errors":[{"title":"Unauthorized","detail":"Key revoked"}]}"#
@@ -204,8 +240,7 @@ struct TestFlightReleaseTests {
         let api = try asc.client(key: Fixtures.ascKey())
         let sender = RecordingPartSender()
         let signer = RecordingSigner()
-        let configuration = ReleaseConfiguration(
-            apiKey: try Fixtures.ascKey(), teamID: "ABCDE12345", bundleID: "com.gkze.origin")
+        let configuration = ReleaseConfiguration(target: Fixtures.target, apiKey: try Fixtures.ascKey())
         let release = TestFlightRelease(
             configuration: configuration,
             distributionKey: key,
@@ -237,6 +272,12 @@ struct TestFlightReleaseTests {
         #expect(parts.map(\.0.url.lastPathComponent) == ["a", "b"])
         #expect(parts.reduce(Data()) { $0 + $1.1 } == ipaData)
         #expect(Int64(ipaData.count) == uploadedSize.withLock { $0 })
+
+        let create = try #require(
+            asc.requests.first { $0.method == .post && $0.pathWithoutQuery == "/v1/buildUploads" })
+        let createData = try #require(try create.json()["data"] as? [String: Any])
+        let appRelationship = (createData["relationships"] as? [String: Any])?["app"] as? [String: Any]
+        #expect((appRelationship?["data"] as? [String: Any])?["id"] as? String == Fixtures.target.appID)
 
         let patch = try #require(asc.requests.first { $0.method == .patch }).json()
         let attributes = try #require((patch["data"] as? [String: Any])?["attributes"] as? [String: Any])

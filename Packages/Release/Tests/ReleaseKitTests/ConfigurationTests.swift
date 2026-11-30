@@ -4,73 +4,86 @@ import ReleaseKit
 import Testing
 
 struct ReleaseConfigurationTests {
-    func environment(_ overrides: [String: String?] = [:]) -> [String: String] {
-        var environment = [
-            "ASC_KEY_ID": "KEY1234567",
-            "ASC_ISSUER_ID": "issuer-uuid",
-            "ASC_PRIVATE_KEY": Fixtures.ascKeyPEM,
-            "APPLE_TEAM_ID": "ABCDE12345",
-            "ORIGIN_BUNDLE_ID": "com.gkze.origin",
-        ]
-        for (name, value) in overrides { environment[name] = value }
-        return environment
-    }
+    static let repositoryRoot = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .appending(path: "../../../..")
+        .standardizedFileURL
 
-    @Test func loadsFromTheEnvironment() throws {
-        let configuration = try ReleaseConfiguration.load(from: environment())
-        #expect(configuration.teamID == "ABCDE12345")
-        #expect(configuration.bundleID == "com.gkze.origin")
-        #expect(configuration.apiKey.keyID == "KEY1234567")
-    }
+    let target = Fixtures.target
 
-    @Test func listsEveryMissingVariableWithoutValues() {
-        #expect(
-            throws: ReleaseConfigurationError.missing([
-                "ASC_ISSUER_ID", "ASC_PRIVATE_KEY or ASC_PRIVATE_KEY_PATH", "ORIGIN_BUNDLE_ID",
-            ])
-        ) {
-            try ReleaseConfiguration.load(
-                from: environment(["ASC_ISSUER_ID": nil, "ASC_PRIVATE_KEY": nil, "ORIGIN_BUNDLE_ID": ""])
-            )
-        }
-    }
-
-    @Test func readsKeysFromFilePaths() throws {
+    @Test func readsTheAPIKeyFromAFilePath() throws {
         let configuration = try ReleaseConfiguration.load(
-            from: environment(["ASC_PRIVATE_KEY": nil, "ASC_PRIVATE_KEY_PATH": "/secrets/AuthKey.p8"])
+            target: target,
+            environment: ["ASC_KEY_PATH": "/secrets/AuthKey_R5W34XRLN3.p8"]
         ) { path in
-            #expect(path == "/secrets/AuthKey.p8")
+            #expect(path == "/secrets/AuthKey_R5W34XRLN3.p8")
             return Fixtures.ascKeyPEM
         }
-        #expect(configuration.apiKey.issuerID == "issuer-uuid")
+        #expect(configuration.apiKey.keyID == target.apiKeyID)
+        #expect(configuration.apiKey.issuerID == target.apiIssuerID)
+        #expect(configuration.teamID == target.teamID)
     }
 
-    @Test(arguments: ["abcde12345", "ABC", "ABCDE123456"])
-    func rejectsMalformedTeamIDs(teamID: String) {
-        #expect(
-            throws: ReleaseConfigurationError.invalid(
-                name: "APPLE_TEAM_ID", reason: "expected 10 uppercase letters or digits")
-        ) {
-            try ReleaseConfiguration.load(from: environment(["APPLE_TEAM_ID": teamID]))
+    @Test func acceptsTheAPIKeyInlineForSecretStores() throws {
+        let configuration = try ReleaseConfiguration.load(target: target, environment: ["ASC_KEY": Fixtures.ascKeyPEM])
+        #expect(configuration.bundleID == target.bundleID)
+    }
+
+    @Test func namesTheMissingSecretWithoutValues() {
+        #expect(throws: ReleaseConfigurationError.missing(["ASC_KEY_PATH or ASC_KEY"])) {
+            try ReleaseConfiguration.load(target: target, environment: [:])
+        }
+    }
+
+    @Test func reportsAnUnreadableKeyFile() {
+        struct Unreadable: Error {}
+        #expect(throws: ReleaseConfigurationError.invalid(name: "ASC_KEY_PATH", reason: "could not read the file")) {
+            try ReleaseConfiguration.load(target: target, environment: ["ASC_KEY_PATH": "/missing"]) { _ in
+                throw Unreadable()
+            }
         }
     }
 
     @Test func rejectsANonP256APIKey() {
         #expect(
             throws: ReleaseConfigurationError.invalid(
-                name: "ASC_PRIVATE_KEY", reason: "not a PEM-encoded EC P-256 private key (.p8)")
+                name: "ASC_KEY_PATH", reason: "not a PEM-encoded EC P-256 private key (.p8)")
         ) {
-            try ReleaseConfiguration.load(from: environment(["ASC_PRIVATE_KEY": "-----BEGIN NOTHING-----"]))
+            try ReleaseConfiguration.load(target: target, environment: ["ASC_KEY": "-----BEGIN NOTHING-----"])
+        }
+    }
+
+    @Test(arguments: ["abcde12345", "ABC", "ABCDE123456"])
+    func rejectsMalformedTeamIDs(teamID: String) throws {
+        let fields = [
+            "teamID": teamID, "bundleID": "a.b", "bundleIDResourceID": "X", "appID": "1", "apiKeyID": "K",
+            "apiIssuerID": "I",
+        ]
+        let json = try JSONSerialization.data(withJSONObject: fields)
+        #expect(
+            throws: ReleaseConfigurationError.invalid(name: "teamID", reason: "expected 10 uppercase letters or digits")
+        ) {
+            try ReleaseTarget.decode(json)
         }
     }
 
     @Test func requiresTheDistributionKeySeparately() throws {
-        #expect(throws: ReleaseConfigurationError.missing(["ORIGIN_DISTRIBUTION_KEY or ORIGIN_DISTRIBUTION_KEY_PATH"]))
-        {
-            try ReleaseConfiguration.distributionKey(from: environment())
+        #expect(
+            throws: ReleaseConfigurationError.missing(["ORIGIN_DISTRIBUTION_KEY_PATH or ORIGIN_DISTRIBUTION_KEY"])
+        ) {
+            try ReleaseConfiguration.distributionKey(from: ["ASC_KEY": Fixtures.ascKeyPEM])
         }
         let (key, _) = try Fixtures.distributionIdentity()
         _ = try ReleaseConfiguration.distributionKey(from: ["ORIGIN_DISTRIBUTION_KEY": key.pemRepresentation])
+    }
+
+    /// The committed release target is valid and names the bundle ID xtool builds.
+    @Test func committedReleaseTargetMatchesXtoolYML() throws {
+        let committed = try ReleaseTarget.decode(Data(contentsOf: Self.repositoryRoot.appending(path: "release.json")))
+        let xtool = try String(contentsOf: Self.repositoryRoot.appending(path: "xtool.yml"), encoding: .utf8)
+        let bundleLine = try #require(xtool.split(separator: "\n").first { $0.hasPrefix("bundleID:") })
+        #expect(bundleLine.dropFirst("bundleID:".count).trimmingCharacters(in: .whitespaces) == committed.bundleID)
+        #expect(committed.appID == "6840801264")
     }
 }
 

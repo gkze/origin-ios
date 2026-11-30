@@ -88,7 +88,8 @@ public struct InfoPlistStamp: Sendable {
         }
         guard built == bundleID else {
             throw ReleaseError.appBundle(
-                "built bundle ID \(built) differs from ORIGIN_BUNDLE_ID \(bundleID); update xtool.yml or the variable"
+                "built bundle ID \(built) differs from \(bundleID) in release.json; "
+                    + "make xtool.yml and release.json agree"
             )
         }
         guard buildNumber.wholeMatch(of: /[0-9]+(\.[0-9]+){0,2}/) != nil else {

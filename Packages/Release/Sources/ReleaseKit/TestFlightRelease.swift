@@ -59,12 +59,12 @@ public struct TestFlightRelease: Sendable {
         let source = try AppBundle(url: options.app)
         let bundleID = configuration.bundleID
 
-        log("Resolving signing assets for \(bundleID)…")
-        let bundleResource = try await provisioner.bundleIDResource(bundleID)
-        let appID = options.upload ? try await provisioner.appID(bundleID: bundleID) : nil
+        let target = configuration.target
+        log("Confirming App Store Connect app \(target.appID) for \(bundleID)…")
+        try await provisioner.confirm(target)
         let certificate = try await provisioner.distributionCertificate(for: distributionKey, now: now())
         let profile = try await provisioner.appStoreProfile(
-            bundleIDResource: bundleResource, certificateID: certificate.id)
+            bundleIDResource: target.bundleIDResourceID, certificateID: certificate.id)
 
         let staged = options.ipa.deletingLastPathComponent().appending(path: source.url.lastPathComponent)
         try FileManager.default.createDirectory(
@@ -83,13 +83,13 @@ public struct TestFlightRelease: Sendable {
         try IPAPackager.package(app: app.url, into: options.ipa)
         log("Wrote \(options.ipa.path).")
 
-        guard let appID else {
+        guard options.upload else {
             return Outcome(
                 ipa: options.ipa, shortVersion: versions.shortVersion, version: versions.version, buildUploadID: nil)
         }
         let uploadID = try await uploader.upload(
             ipa: options.ipa,
-            appID: appID,
+            appID: target.appID,
             shortVersion: versions.shortVersion,
             version: versions.version
         )

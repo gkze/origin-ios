@@ -103,6 +103,15 @@ let noDelay: @Sendable (Duration) async -> Void = { _ in }
 enum Fixtures {
     static let ascKeyPEM = P256.Signing.PrivateKey().pemRepresentation
 
+    static let target = ReleaseTarget(
+        teamID: "ABCDE12345",
+        bundleID: "com.gkze.origin",
+        bundleIDResourceID: "BUNDLE1",
+        appID: "1234567890",
+        apiKeyID: "KEY1234567",
+        apiIssuerID: "issuer-uuid"
+    )
+
     static func ascKey() throws -> AppStoreConnectKey {
         try AppStoreConnectKey(keyID: "KEY1234567", issuerID: "issuer-uuid", privateKeyPEM: ascKeyPEM)
     }
@@ -164,7 +173,7 @@ enum Fixtures {
         document([resource("bundleIds", id, ["identifier": identifier, "platform": "IOS"])])
     }
 
-    static func apps(_ bundleID: String, id: String = "APP1") -> String {
+    static func apps(_ bundleID: String, id: String = "1234567890") -> String {
         document([resource("apps", id, ["bundleId": bundleID])])
     }
 

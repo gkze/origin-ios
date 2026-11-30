@@ -11,8 +11,9 @@ struct OriginRelease: AsyncParsableCommand {
         commandName: "origin-release",
         abstract: "Sign an xtool-built Origin app for the App Store and upload it to TestFlight.",
         discussion: """
-            Reads ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY[_PATH], APPLE_TEAM_ID, ORIGIN_BUNDLE_ID, and \
-            ORIGIN_DISTRIBUTION_KEY[_PATH] from the environment.
+            Reads the team, bundle ID, App Store Connect app, and API key ID from release.json. Reads the \
+            private keys from the environment: ASC_KEY_PATH (or ASC_KEY) and ORIGIN_DISTRIBUTION_KEY_PATH \
+            (or ORIGIN_DISTRIBUTION_KEY).
             """,
         subcommands: [TestFlight.self, Doctor.self, CreateCertificate.self]
     )
@@ -31,6 +32,24 @@ enum Wiring {
 
     static func log(_ message: String) {
         print(message)
+    }
+}
+
+/// `--config`, shared by every subcommand.
+struct ConfigOptions: ParsableArguments {
+    @Option(name: .customLong("config"), help: "The release target file.")
+    var path = "release.json"
+
+    func target() throws -> ReleaseTarget {
+        let url = URL(fileURLWithPath: path)
+        guard let data = try? Data(contentsOf: url) else {
+            throw ValidationError("Couldn't read \(path); run from the repository root or pass --config.")
+        }
+        return try ReleaseTarget.decode(data)
+    }
+
+    func load(_ variables: [String: String]) throws -> ReleaseConfiguration {
+        try ReleaseConfiguration.load(target: target(), environment: variables)
     }
 }
 
@@ -61,9 +80,11 @@ struct TestFlight: AsyncParsableCommand {
     @Flag(help: "Build and sign the IPA without uploading it.")
     var skipUpload = false
 
+    @OptionGroup var config: ConfigOptions
+
     func run() async throws {
         let variables = Wiring.environment
-        let settings = try ReleaseConfiguration.load(from: variables)
+        let settings = try config.load(variables)
         let distributionKey = try ReleaseConfiguration.distributionKey(from: variables)
         let toolchain = try resolveToolchain(variables: variables)
         let api = try Wiring.appStoreConnect(settings.apiKey)
@@ -120,15 +141,16 @@ struct Doctor: AsyncParsableCommand {
         abstract: "Check configuration and App Store Connect setup without changing anything."
     )
 
+    @OptionGroup var config: ConfigOptions
+
     func run() async throws {
         let variables = Wiring.environment
-        let settings = try ReleaseConfiguration.load(from: variables)
-        print("✓ Environment: team \(settings.teamID), bundle \(settings.bundleID)")
+        let settings = try config.load(variables)
+        let target = settings.target
+        print("✓ \(config.path): team \(target.teamID), bundle \(target.bundleID), app \(target.appID)")
         let provisioner = AppStoreProvisioner(api: try Wiring.appStoreConnect(settings.apiKey))
-        _ = try await provisioner.bundleIDResource(settings.bundleID)
-        print("✓ Bundle ID is registered")
-        _ = try await provisioner.appID(bundleID: settings.bundleID)
-        print("✓ App Store Connect app record exists")
+        try await provisioner.confirm(target)
+        print("✓ App Store Connect has bundle ID \(target.bundleIDResourceID) and app \(target.appID)")
         let key = try ReleaseConfiguration.distributionKey(from: variables)
         let certificate = try await provisioner.distributionCertificate(for: key, now: Date())
         print("✓ Distribution certificate \(certificate.id) matches ORIGIN_DISTRIBUTION_KEY")
@@ -142,16 +164,19 @@ struct CreateCertificate: AsyncParsableCommand {
         commandName: "create-certificate",
         abstract: "Create an Apple Distribution certificate and write its new private key to a file.",
         discussion: """
-            Run once. Store the key file's contents as ORIGIN_DISTRIBUTION_KEY in your secret store, then delete \
-            the file. Apple allows a small number of distribution certificates per team.
+            Run once. Keep the key file in your secret store and pass its path as ORIGIN_DISTRIBUTION_KEY_PATH \
+            (or its contents as ORIGIN_DISTRIBUTION_KEY). Apple allows a small number of distribution \
+            certificates per team.
             """
     )
 
     @Option(help: "Where to write the new RSA private key (created with mode 0600; must not exist).")
     var keyOutput: String
 
+    @OptionGroup var config: ConfigOptions
+
     func run() async throws {
-        let settings = try ReleaseConfiguration.load(from: Wiring.environment)
+        let settings = try config.load(Wiring.environment)
         let keyURL = URL(fileURLWithPath: keyOutput)
         guard !FileManager.default.fileExists(atPath: keyURL.path) else {
             throw ValidationError("\(keyOutput) already exists; refusing to overwrite a key.")

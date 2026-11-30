@@ -15,7 +15,7 @@ public struct AppStoreConnectKey: Sendable {
         do {
             privateKey = try P256.Signing.PrivateKey(pemRepresentation: privateKeyPEM)
         } catch {
-            throw .invalid(name: "ASC_PRIVATE_KEY", reason: "not a PEM-encoded EC P-256 private key (.p8)")
+            throw .invalid(name: "ASC_KEY_PATH", reason: "not a PEM-encoded EC P-256 private key (.p8)")
         }
     }
 }
@@ -62,51 +62,101 @@ public enum ReleaseConfigurationError: Error, Equatable, CustomStringConvertible
     }
 }
 
-/// Everything identifying the release target, read from the environment so
-/// no secret or account-specific value is committed.
+/// The non-secret identity of the release, committed as `release.json`.
+///
+/// Every App Store Connect identifier the release depends on is pinned here, and `origin-release`
+/// confirms each one against App Store Connect before it signs anything.
+public struct ReleaseTarget: Sendable, Equatable, Codable {
+    /// The 10-character Apple Developer team ID.
+    public let teamID: String
+    /// The registered bundle ID; must equal `bundleID` in `xtool.yml`.
+    public let bundleID: String
+    /// The App Store Connect resource ID of that bundle ID.
+    public let bundleIDResourceID: String
+    /// The App Store Connect app's Apple ID, which uploads attach to.
+    public let appID: String
+    public let apiKeyID: String
+    public let apiIssuerID: String
+
+    public init(
+        teamID: String,
+        bundleID: String,
+        bundleIDResourceID: String,
+        appID: String,
+        apiKeyID: String,
+        apiIssuerID: String
+    ) {
+        self.teamID = teamID
+        self.bundleID = bundleID
+        self.bundleIDResourceID = bundleIDResourceID
+        self.appID = appID
+        self.apiKeyID = apiKeyID
+        self.apiIssuerID = apiIssuerID
+    }
+
+    /// Decodes and validates `release.json`.
+    public static func decode(_ data: Data) throws(ReleaseConfigurationError) -> Self {
+        let target: Self
+        do {
+            target = try JSONDecoder().decode(Self.self, from: data)
+        } catch {
+            throw .invalid(name: "release.json", reason: "not a valid release target (\(error))")
+        }
+        guard target.teamID.wholeMatch(of: /[A-Z0-9]{10}/) != nil else {
+            throw .invalid(name: "teamID", reason: "expected 10 uppercase letters or digits")
+        }
+        guard target.bundleID.wholeMatch(of: /[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+/) != nil else {
+            throw .invalid(name: "bundleID", reason: "expected a reverse-DNS identifier such as com.example.app")
+        }
+        guard target.appID.wholeMatch(of: /[0-9]+/) != nil else {
+            throw .invalid(
+                name: "appID", reason: "expected the numeric Apple ID from App Store Connect › App Information")
+        }
+        for (name, value) in [
+            ("bundleIDResourceID", target.bundleIDResourceID), ("apiKeyID", target.apiKeyID),
+            ("apiIssuerID", target.apiIssuerID),
+        ] where value.isEmpty {
+            throw .invalid(name: name, reason: "must not be empty")
+        }
+        return target
+    }
+}
+
+/// The release target plus the App Store Connect API key's private half.
+///
+/// The private keys are the only secrets, and they come only from the environment:
 ///
 /// | Variable | Meaning |
 /// | --- | --- |
-/// | `ASC_KEY_ID` | App Store Connect API key ID |
-/// | `ASC_ISSUER_ID` | App Store Connect issuer ID |
-/// | `ASC_PRIVATE_KEY` or `ASC_PRIVATE_KEY_PATH` | The `.p8` key, inline or as a path |
-/// | `APPLE_TEAM_ID` | The 10-character Apple Developer team ID |
-/// | `ORIGIN_BUNDLE_ID` | Bundle ID registered for the app |
-/// | `ORIGIN_DISTRIBUTION_KEY` or `ORIGIN_DISTRIBUTION_KEY_PATH` | Distribution certificate's RSA key |
+/// | `ASC_KEY_PATH` or `ASC_KEY` | The `.p8` key, as a file path or inline (for CI secret stores) |
+/// | `ORIGIN_DISTRIBUTION_KEY_PATH` or `ORIGIN_DISTRIBUTION_KEY` | Distribution certificate's RSA key |
 public struct ReleaseConfiguration: Sendable {
+    public let target: ReleaseTarget
     public let apiKey: AppStoreConnectKey
-    public let teamID: String
-    public let bundleID: String
 
-    public init(apiKey: AppStoreConnectKey, teamID: String, bundleID: String) {
+    public init(target: ReleaseTarget, apiKey: AppStoreConnectKey) {
+        self.target = target
         self.apiKey = apiKey
-        self.teamID = teamID
-        self.bundleID = bundleID
     }
 
+    public var teamID: String { target.teamID }
+    public var bundleID: String { target.bundleID }
+
     public static func load(
-        from environment: [String: String],
+        target: ReleaseTarget,
+        environment: [String: String],
         readFile: (String) throws -> String = { try String(contentsOfFile: $0, encoding: .utf8) }
     ) throws(ReleaseConfigurationError) -> Self {
         var reader = EnvironmentReader(environment: environment)
-        let keyID = reader.required("ASC_KEY_ID")
-        let issuerID = reader.required("ASC_ISSUER_ID")
-        let privateKey = try reader.inlineOrFile("ASC_PRIVATE_KEY", readFile: readFile)
-        let team = reader.required("APPLE_TEAM_ID")
-        let bundle = reader.required("ORIGIN_BUNDLE_ID")
+        let privateKey = try reader.fileOrInline(path: "ASC_KEY_PATH", inline: "ASC_KEY", readFile: readFile)
         try reader.finish()
-
-        guard team.wholeMatch(of: /[A-Z0-9]{10}/) != nil else {
-            throw .invalid(name: "APPLE_TEAM_ID", reason: "expected 10 uppercase letters or digits")
-        }
-        guard bundle.wholeMatch(of: /[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+/) != nil else {
-            throw .invalid(
-                name: "ORIGIN_BUNDLE_ID", reason: "expected a reverse-DNS identifier such as com.example.app")
-        }
         return Self(
-            apiKey: try AppStoreConnectKey(keyID: keyID, issuerID: issuerID, privateKeyPEM: privateKey),
-            teamID: team,
-            bundleID: bundle
+            target: target,
+            apiKey: try AppStoreConnectKey(
+                keyID: target.apiKeyID,
+                issuerID: target.apiIssuerID,
+                privateKeyPEM: privateKey
+            )
         )
     }
 
@@ -115,7 +165,11 @@ public struct ReleaseConfiguration: Sendable {
         readFile: (String) throws -> String = { try String(contentsOfFile: $0, encoding: .utf8) }
     ) throws(ReleaseConfigurationError) -> DistributionKey {
         var reader = EnvironmentReader(environment: environment)
-        let pem = try reader.inlineOrFile("ORIGIN_DISTRIBUTION_KEY", readFile: readFile)
+        let pem = try reader.fileOrInline(
+            path: "ORIGIN_DISTRIBUTION_KEY_PATH",
+            inline: "ORIGIN_DISTRIBUTION_KEY",
+            readFile: readFile
+        )
         try reader.finish()
         return try DistributionKey(pem: pem)
     }
@@ -125,29 +179,22 @@ private struct EnvironmentReader {
     let environment: [String: String]
     var missing: [String] = []
 
-    mutating func required(_ name: String) -> String {
-        guard let value = environment[name]?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else {
-            missing.append(name)
-            return ""
-        }
-        return value
-    }
-
-    /// `NAME` holds the value itself; `NAME_PATH` names a file holding it.
-    mutating func inlineOrFile(
-        _ name: String,
+    /// A secret from the file named by `path`, else the value of `inline`.
+    mutating func fileOrInline(
+        path: String,
+        inline: String,
         readFile: (String) throws -> String
     ) throws(ReleaseConfigurationError) -> String {
-        if let inline = environment[name], !inline.isEmpty { return inline }
-        guard let path = environment["\(name)_PATH"], !path.isEmpty else {
-            missing.append("\(name) or \(name)_PATH")
-            return ""
+        if let file = environment[path], !file.isEmpty {
+            do {
+                return try readFile(file)
+            } catch {
+                throw .invalid(name: path, reason: "could not read the file")
+            }
         }
-        do {
-            return try readFile(path)
-        } catch {
-            throw .invalid(name: "\(name)_PATH", reason: "could not read the file")
-        }
+        if let value = environment[inline], !value.isEmpty { return value }
+        missing.append("\(path) or \(inline)")
+        return ""
     }
 
     func finish() throws(ReleaseConfigurationError) {

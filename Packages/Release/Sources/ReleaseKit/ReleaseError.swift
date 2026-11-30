@@ -2,6 +2,8 @@ public enum ReleaseError: Error, Equatable, CustomStringConvertible {
     case appStoreConnect(operation: String, status: Int, details: [String])
     case bundleIDNotRegistered(String)
     case appRecordMissing(bundleID: String)
+    /// App Store Connect disagrees with an identifier pinned in `release.json`.
+    case targetMismatch(field: String, configured: String, actual: String)
     case noMatchingDistributionCertificate
     case profileHasNoContent(name: String)
     case appBundle(String)
@@ -21,6 +23,8 @@ public enum ReleaseError: Error, Equatable, CustomStringConvertible {
                 + "Register it under Certificates, Identifiers & Profiles › Identifiers."
         case .appRecordMissing(let bundleID):
             "No App Store Connect app uses \(bundleID). Create it in App Store Connect › Apps › New App first."
+        case .targetMismatch(let field, let configured, let actual):
+            "release.json pins \(field) \(configured), but App Store Connect reports \(actual) for this bundle ID."
         case .noMatchingDistributionCertificate:
             "No active Apple Distribution certificate matches ORIGIN_DISTRIBUTION_KEY. "
                 + "Run `origin-release create-certificate`."

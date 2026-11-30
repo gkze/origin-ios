@@ -59,11 +59,7 @@ final class StubAppStoreConnect: ClientTransport {
     }
 
     func client(key: AppStoreConnectKey) throws -> any APIProtocol {
-        Client(
-            serverURL: try #require(URL(string: "https://asc.test")),
-            transport: self,
-            middlewares: [AppStoreConnectErrorMiddleware(), AppStoreConnectAuthMiddleware(key: key)]
-        )
+        try AppStoreConnectClient.make(key: key, transport: self, serverURL: URL(string: "https://asc.test"))
     }
 }
 

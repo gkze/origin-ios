@@ -87,6 +87,24 @@ struct ReleaseConfigurationTests {
     }
 }
 
+struct AppStoreConnectDateTranscoderTests {
+    let transcoder = AppStoreConnectDateTranscoder()
+
+    @Test(arguments: [
+        ("2027-11-30T01:13:10.000+00:00", 1_827_537_190.0),
+        ("2027-11-30T01:13:10.250Z", 1_827_537_190.25),
+        ("2027-11-30T01:13:10Z", 1_827_537_190.0),
+        ("2027-11-30T03:13:10+02:00", 1_827_537_190.0),
+    ])
+    func decodesAppStoreConnectTimestamps(input: String, expected: TimeInterval) throws {
+        #expect(abs(try transcoder.decode(input).timeIntervalSince1970 - expected) < 0.001)
+    }
+
+    @Test func rejectsNonTimestamps() {
+        #expect(throws: (any Error).self) { try transcoder.decode("2027-11-30") }
+    }
+}
+
 struct AppStoreConnectTokenTests {
     func decode(_ segment: Substring) throws -> [String: Any] {
         var base64 = segment.replacing("-", with: "+").replacing("_", with: "/")

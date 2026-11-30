@@ -120,6 +120,27 @@ public struct AppStoreProvisioner: Sendable {
         return try Self.content(of: created.data.attributes?.profileContent, name: name)
     }
 
+    public enum CertificateResolution: Sendable, Equatable {
+        case reused(id: String)
+        case created(id: String)
+    }
+
+    /// The Apple Distribution certificate for `key`.
+    ///
+    /// Registers one only when no unexpired certificate matches the key. Apple limits distribution
+    /// certificates per team, so re-runs must not create duplicates.
+    public func ensureDistributionCertificate(
+        key: DistributionKey,
+        now: Date,
+        commonName: String
+    ) async throws -> CertificateResolution {
+        do {
+            return .reused(id: try await distributionCertificate(for: key, now: now).id)
+        } catch ReleaseError.noMatchingDistributionCertificate {
+            return .created(id: try await createDistributionCertificate(key: key, commonName: commonName))
+        }
+    }
+
     /// Registers a new Apple Distribution certificate for `key` and returns
     /// its resource ID.
     public func createDistributionCertificate(key: DistributionKey, commonName: String) async throws -> String {

@@ -31,6 +31,79 @@ struct ProvisioningTests {
         #expect(request.path.contains("filter%5BcertificateType%5D=DISTRIBUTION,IOS_DISTRIBUTION"))
     }
 
+    /// The shape App Store Connect actually returns: millisecond timestamps with a numeric offset,
+    /// a null platform, and paging metadata.
+    static func realCertificatesResponse(content: String) -> String {
+        #"""
+        {"data":[{"type":"certificates","id":"XM66436Y7S","attributes":{
+          "name":"Apple Distribution: George Kontridze","certificateType":"DISTRIBUTION",
+          "displayName":"George Kontridze","serialNumber":"5B2E1F0A9C8D7E6F","platform":null,
+          "expirationDate":"2027-11-30T01:13:10.000+00:00","certificateContent":"\#(content)","activated":true},
+          "relationships":{"passTypeId":{"links":{"self":"https://api.appstoreconnect.apple.com/v1/certificates/XM66436Y7S/relationships/passTypeId"}}},
+          "links":{"self":"https://api.appstoreconnect.apple.com/v1/certificates/XM66436Y7S"}}],
+         "links":{"self":"https://api.appstoreconnect.apple.com/v1/certificates"},
+         "meta":{"paging":{"total":1,"limit":200}}}
+        """#
+    }
+
+    @Test func decodesAppStoreConnectFractionalTimestamps() async throws {
+        let (key, mine) = try Fixtures.distributionIdentity()
+        let asc = StubAppStoreConnect([
+            route(.get, "/v1/certificates") { _ in Self.realCertificatesResponse(content: mine) }
+        ])
+
+        let certificate = try await AppStoreProvisioner(api: asc.client(key: Fixtures.ascKey()))
+            .distributionCertificate(for: key, now: Date(timeIntervalSince1970: 1_800_000_000))
+
+        #expect(certificate.id == "XM66436Y7S")
+    }
+
+    @Test func treatsACertificatePastItsFractionalExpiryAsExpired() async throws {
+        let (key, mine) = try Fixtures.distributionIdentity()
+        let asc = StubAppStoreConnect([
+            route(.get, "/v1/certificates") { _ in Self.realCertificatesResponse(content: mine) }
+        ])
+        let afterExpiry = Date(timeIntervalSince1970: 1_827_537_191)
+
+        await #expect(throws: ReleaseError.noMatchingDistributionCertificate) {
+            _ = try await AppStoreProvisioner(api: asc.client(key: Fixtures.ascKey()))
+                .distributionCertificate(for: key, now: afterExpiry)
+        }
+    }
+
+    @Test func reusesTheMatchingCertificateInsteadOfCreatingAnother() async throws {
+        let (key, mine) = try Fixtures.distributionIdentity()
+        let asc = StubAppStoreConnect([
+            route(.get, "/v1/certificates") { _ in Self.realCertificatesResponse(content: mine) }
+        ])
+
+        let resolution = try await AppStoreProvisioner(api: asc.client(key: Fixtures.ascKey()))
+            .ensureDistributionCertificate(key: key, now: Date(timeIntervalSince1970: 1_800_000_000), commonName: "x")
+
+        #expect(resolution == .reused(id: "XM66436Y7S"))
+        #expect(asc.requests.allSatisfy { $0.method == .get })
+    }
+
+    @Test func createsACertificateOnlyWhenNoneMatchesTheKey() async throws {
+        let (key, _) = try Fixtures.distributionIdentity()
+        let (_, other) = try Fixtures.distributionIdentity()
+        let asc = StubAppStoreConnect([
+            route(.get, "/v1/certificates") { _ in Self.realCertificatesResponse(content: other) },
+            route(.post, "/v1/certificates", status: 201) { _ in
+                Fixtures.document(Fixtures.resource("certificates", "NEW1", ["certificateType": "DISTRIBUTION"]))
+            },
+        ])
+
+        let resolution = try await AppStoreProvisioner(api: asc.client(key: Fixtures.ascKey()))
+            .ensureDistributionCertificate(key: key, now: Date(timeIntervalSince1970: 1_800_000_000), commonName: "x")
+
+        #expect(resolution == .created(id: "NEW1"))
+        let create = try #require(asc.requests.last)
+        let attributes = try #require((try create.json()["data"] as? [String: Any])?["attributes"] as? [String: Any])
+        #expect(attributes["certificateType"] as? String == "DISTRIBUTION")
+        #expect((attributes["csrContent"] as? String)?.hasPrefix("-----BEGIN CERTIFICATE REQUEST-----") == true)
+    }
+
     @Test func failsWhenNoCertificateMatches() async throws {
         let (key, _) = try Fixtures.distributionIdentity()
         let (_, other) = try Fixtures.distributionIdentity()

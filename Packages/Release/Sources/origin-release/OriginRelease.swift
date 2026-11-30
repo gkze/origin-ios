@@ -23,11 +23,7 @@ enum Wiring {
     static var environment: [String: String] { ProcessInfo.processInfo.environment }
 
     static func appStoreConnect(_ key: AppStoreConnectKey) throws -> any APIProtocol {
-        Client(
-            serverURL: try Servers.Server1.url(),
-            transport: URLSessionTransport(),
-            middlewares: [AppStoreConnectErrorMiddleware(), AppStoreConnectAuthMiddleware(key: key)]
-        )
+        try AppStoreConnectClient.make(key: key, transport: URLSessionTransport())
     }
 
     static func log(_ message: String) {
@@ -162,21 +158,45 @@ struct Doctor: AsyncParsableCommand {
 struct CreateCertificate: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "create-certificate",
-        abstract: "Create an Apple Distribution certificate and write its new private key to a file.",
+        abstract: "Ensure an Apple Distribution certificate exists for the distribution key.",
         discussion: """
-            Run once. Keep the key file in your secret store and pass its path as ORIGIN_DISTRIBUTION_KEY_PATH \
-            (or its contents as ORIGIN_DISTRIBUTION_KEY). Apple allows a small number of distribution \
-            certificates per team.
+            With ORIGIN_DISTRIBUTION_KEY_PATH (or ORIGIN_DISTRIBUTION_KEY) set, reuses the unexpired \
+            certificate whose public key matches it, and registers one for that key only if none matches. \
+            Without it, generates a new key, writes it to --key-output, and registers a certificate; keep \
+            that file in your secret store. Apple allows a small number of distribution certificates per team.
             """
     )
 
-    @Option(help: "Where to write the new RSA private key (created with mode 0600; must not exist).")
-    var keyOutput: String
+    @Option(help: "Where to write a newly generated RSA key (mode 0600; must not exist). Only without a key.")
+    var keyOutput: String?
 
     @OptionGroup var config: ConfigOptions
 
     func run() async throws {
-        let settings = try config.load(Wiring.environment)
+        let variables = Wiring.environment
+        let settings = try config.load(variables)
+        let provisioner = AppStoreProvisioner(api: try Wiring.appStoreConnect(settings.apiKey))
+        let hasKey = [variables["ORIGIN_DISTRIBUTION_KEY_PATH"], variables["ORIGIN_DISTRIBUTION_KEY"]]
+            .contains { !($0 ?? "").isEmpty }
+
+        if hasKey {
+            guard keyOutput == nil else {
+                throw ValidationError("A distribution key is already configured; don't pass --key-output.")
+            }
+            let key = try ReleaseConfiguration.distributionKey(from: variables)
+            switch try await provisioner.ensureDistributionCertificate(key: key, now: Date(), commonName: Self.name) {
+            case .reused(let id):
+                print("Apple Distribution certificate \(id) already matches the distribution key; nothing created.")
+            case .created(let id):
+                print("Created Apple Distribution certificate \(id) for the configured distribution key.")
+            }
+            return
+        }
+
+        guard let keyOutput else {
+            throw ValidationError(
+                "Set ORIGIN_DISTRIBUTION_KEY_PATH to reuse a key, or pass --key-output for a new one.")
+        }
         let keyURL = URL(fileURLWithPath: keyOutput)
         guard !FileManager.default.fileExists(atPath: keyURL.path) else {
             throw ValidationError("\(keyOutput) already exists; refusing to overwrite a key.")
@@ -189,9 +209,9 @@ struct CreateCertificate: AsyncParsableCommand {
                 attributes: [.posixPermissions: 0o600]
             )
         else { throw ValidationError("Couldn't write \(keyOutput).") }
-
-        let provisioner = AppStoreProvisioner(api: try Wiring.appStoreConnect(settings.apiKey))
-        let id = try await provisioner.createDistributionCertificate(key: key, commonName: "origin-ios distribution")
+        let id = try await provisioner.createDistributionCertificate(key: key, commonName: Self.name)
         print("Created Apple Distribution certificate \(id). Its private key is in \(keyOutput).")
     }
+
+    private static let name = "origin-ios distribution"
 }

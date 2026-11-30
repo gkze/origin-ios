@@ -63,3 +63,19 @@ excluded:
 line_length:
   warning: 120
   ignores_urls: true
+
+# The app imports SwiftUI, Foundation, and OriginKit together, so a top-level
+# public OriginKit type named like a type in those modules makes every bare use
+# in OriginApp ambiguous. That fails only in the iOS build, which Linux checks
+# can't run (OriginKit's `Namespace` hit this against SwiftUI.Namespace). The
+# list is curated from those modules' type names; `xtool dev build` remains the
+# authoritative check.
+custom_rules:
+  apple_framework_type_name_collision:
+    name: Apple Framework Type Name Collision
+    included: "Packages/OriginKit/Sources/.*\\.swift"
+    regex: "^public (?:final )?(?:struct|enum|class|actor|protocol|typealias) (?:App|Scene|Window|WindowGroup|Settings|Commands|View|EmptyView|AnyView|Group|GroupBox|Form|Section|List|ForEach|Grid|GridRow|Table|Text|Label|Image|Button|Link|Menu|Picker|Toggle|Slider|Stepper|Tab|TabView|Spacer|Divider|Color|Font|Gradient|Material|Path|Shape|Capsule|Circle|Rectangle|Ellipse|Canvas|State|Binding|Bindable|Environment|Namespace|FocusState|Observable|Animation|Transaction|Transition|Layout|Alignment|Edge|Axis|Angle|Anchor|Gesture|Visibility|Prominence|Actor|Task|Result|Error|Never|Optional|Array|Set|Dictionary|String|Character|Substring|Range|Duration|Clock|Regex|Unicode|Mutex|URL|Data|Date|UUID|Locale|Calendar|TimeZone|Bundle|Process|Operation|Notification|Decimal|Progress|Predicate|Expression|Measurement|AttributedString|IndexPath|Host|Port|Stream|Thread|Timer)\\b"
+    message: >-
+      This public type shares its name with a SwiftUI, Foundation, or Swift standard library type,
+      which makes bare uses ambiguous in OriginApp. Prefix it, for example OriginNamespace.
+    severity: error

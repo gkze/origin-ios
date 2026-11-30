@@ -75,6 +75,12 @@ Linux. The views are thin.
    swift package plugin --allow-writing-to-package-directory swiftlint --strict
    ```
 
+   SwiftLint also runs a custom rule, `apple_framework_type_name_collision`. It rejects any top-level
+   public type in `OriginKit` named like a SwiftUI, Foundation, or Swift standard library type, such as
+   `Namespace`, `State`, `Binding`, or `Actor`. Such a name makes every bare use in the app ambiguous,
+   and Linux checks can't type-check the app. Prefix the type instead, as in `OriginNamespace` and
+   `OriginActor`. The list is curated, so `xtool dev build` remains the authoritative check.
+
    `.swift-format` enables every rule except `AllPublicDeclarationsHaveDocumentation`. `.swiftlint.yml`
    enables every opt-in rule with `strict: true`. Each disabled rule is listed with its reason: it
    contradicts another enabled rule, it duplicates swift-format's layout, or it would require
@@ -123,6 +129,9 @@ Then, from the repository root:
 xtool dev            # build, sign for development, and install on a USB-connected device
 xtool dev build      # build only; the app is at xtool/OriginApp.app
 ```
+
+`xtool dev build` works as is. To build the app package with plain `swift build` against the Darwin SDK
+on Swift 6.4, add `--build-system native`.
 
 xtool's development installs prefix the bundle ID (`XTL-<team>.com.gkze.origin`). TestFlight builds
 don't.

@@ -114,8 +114,8 @@ struct ReleaseConfigurationTests {
             ) as? [String: Any])
         let version = try #require(plist["CFBundleShortVersionString"] as? String)
         #expect(version.wholeMatch(of: /[0-9]+\.[0-9]+\.[0-9]+/) != nil)
-        #expect(plist["CFBundleDisplayName"] as? String == "Rhizome")
-        #expect(plist["CFBundleName"] as? String == "Rhizome")
+        #expect(plist["CFBundleDisplayName"] as? String == "Heartwood")
+        #expect(plist["CFBundleName"] as? String == "Heartwood")
     }
 
     /// Info.plist carries actool's icon keys, and xtool.yml ships every compiled icon file to the

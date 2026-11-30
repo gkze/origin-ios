@@ -19,13 +19,13 @@ public enum OriginError: LocalizedError, Equatable, Sendable {
 
     public var errorDescription: String? {
         switch self {
-        case .unauthenticated: "Your Origin session has ended. Sign in again."
+        case .unauthenticated: "Your Cursor Origin session has ended. Sign in again."
         case .forbidden(let message): message ?? "You don't have access to this."
         case .notFound(let message): message ?? "This no longer exists, or you can't see it."
-        case .rateLimited(let message): message ?? "Origin is rate limiting requests. Try again shortly."
-        case .invalidRequest(let message): message ?? "Origin rejected the request."
-        case .server(let status, let message): message ?? "Origin returned an error (HTTP \(status))."
-        case .malformedResponse(let detail): "Origin sent an unexpected response: \(detail)"
+        case .rateLimited(let message): message ?? "Cursor Origin is rate limiting requests. Try again shortly."
+        case .invalidRequest(let message): message ?? "Cursor Origin rejected the request."
+        case .server(let status, let message): message ?? "Cursor Origin returned an error (HTTP \(status))."
+        case .malformedResponse(let detail): "Cursor Origin sent an unexpected response: \(detail)"
         case .transport(let detail): detail
         }
     }

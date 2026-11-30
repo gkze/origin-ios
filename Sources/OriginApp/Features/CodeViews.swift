@@ -56,7 +56,7 @@ struct FileDiffView: View {
                     "No Diff",
                     systemImage: "doc.questionmark",
                     description: Text(
-                        "Origin didn't include a text diff, usually because the file is binary or very large."
+                        "Cursor Origin didn't include a text diff, usually because the file is binary or very large."
                     )
                 )
             case .success(let hunks):

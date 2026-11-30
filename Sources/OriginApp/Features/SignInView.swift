@@ -42,8 +42,11 @@ struct SignInView: View {
                     .font(.largeTitle)
                     .foregroundStyle(.tint)
                     .accessibilityHidden(true)
-                Text("Origin").font(.largeTitle.bold())
+                Text(AppBrand.name).font(.largeTitle.bold())
                 Text("Review pull requests, follow CI, and browse code on Cursor Origin.")
+                    .foregroundStyle(.secondary)
+                Text(AppBrand.disclaimer)
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
             }
             .padding(.vertical, 8)

@@ -18,7 +18,7 @@ struct NamespaceListView: View {
             list: list,
             emptyTitle: "No Namespaces",
             emptySystemImage: "person.2",
-            emptyDescription: "You aren't a member of any Origin namespace yet."
+            emptyDescription: "You aren't a member of any Cursor Origin namespace yet."
         ) { namespace in
             NavigationLink(value: Route.namespace(namespace.slug)) {
                 Label(namespace.slug, systemImage: namespace.kind == .team ? "person.3" : "person")
@@ -50,9 +50,16 @@ struct AccountView: View {
                         }
                     }
                 }
-                Section("Origin API") {
+                Section("Cursor Origin API") {
                     LabeledContent("Spec", value: OriginAPISpecPin.source)
                     LabeledContent("SHA-256", value: String(OriginAPISpecPin.sha256.prefix(12)))
+                }
+                Section {
+                    LabeledContent("App", value: AppBrand.name)
+                } header: {
+                    Text("About")
+                } footer: {
+                    Text(AppBrand.disclaimer)
                 }
             }
             .navigationTitle("Account")

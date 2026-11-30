@@ -3,7 +3,7 @@ name: xtool-build
 description: Build, sign, and ship this iOS app from Linux with xtool and origin-release. Use when setting up a build host, running `xtool dev build`, compiling the app icon, or uploading to TestFlight, and when a build or upload fails.
 ---
 
-# Build and ship Origin iOS from Linux
+# Build and ship Rhizome (origin-ios) from Linux
 
 The app builds on Linux with [xtool](https://xtool.sh). App Store signing and upload use this repo's
 `origin-release` CLI (`Packages/Release`). Only an asset-catalog compile needs a Mac.

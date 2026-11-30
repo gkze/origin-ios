@@ -1,4 +1,6 @@
-# Origin for iOS
+# Rhizome
+
+Rhizome is an unofficial iOS client for Cursor Origin. It is not affiliated with SpaceXAI.
 
 A native SwiftUI client for [Cursor Origin](https://cursor.com/docs/origin), Cursor's source-control
 platform. It is built with [xtool](https://xtool.sh), so it builds, signs, and ships to TestFlight from
@@ -169,9 +171,9 @@ committed in [`release.json`](release.json):
 | Field | Value | What it is |
 | --- | --- | --- |
 | `teamID` | `Z9U7HS5RY9` | George's individual Apple Developer team |
-| `bundleID` | `com.gkze.origin-ios` | Registered App ID "Origin" (no capabilities); must match `xtool.yml` |
+| `bundleID` | `com.gkze.origin-ios` | Registered App ID "Rhizome" (no capabilities); must match `xtool.yml` |
 | `bundleIDResourceID` | `H469XQA97H` | App Store Connect resource ID of that App ID |
-| `appID` | `TODO_NEW_APP_STORE_CONNECT_APPLE_ID` | **TODO:** the new App Store Connect app's numeric Apple ID (App Information). `doctor` and `testflight` refuse to run until it's set. |
+| `appID` | `6840815914` | The App Store Connect app for `com.gkze.origin-ios`. Its store listing name may differ from the display name (for example "Forgeline" if "Rhizome" is reserved) |
 | `apiKeyID` | `R5W34XRLN3` | App Store Connect API key "origin-release" (Team Key, App Manager) |
 | `apiIssuerID` | `a8466951-4674-4727-9481-1c9fb76ffd5e` | The team's API issuer ID |
 
@@ -179,10 +181,11 @@ Before it signs anything, `origin-release` confirms that App Store Connect repor
 resource and app for `com.gkze.origin-ios`. It refuses to continue on any mismatch, so an upload can
 only attach to the app in `appID`.
 
-The home-screen name is `CFBundleDisplayName` = "Origin" (and `CFBundleName` = "Origin"), from
-`Resources/Info.plist`. The App Store listing name is set in App Store Connect and is independent of it.
+The app is named **Rhizome**. The home-screen name is `CFBundleDisplayName` = "Rhizome" (and
+`CFBundleName` = "Rhizome"), from `Resources/Info.plist`. The App Store listing name is set in App
+Store Connect and is independent of it. "Cursor Origin" only ever names the service the app talks to.
 
-The earlier App ID `com.gkze.origin` (`2V9MRA6VSK`) and app `6840801264` ("Origin for Cursor") are
+The earlier App ID `com.gkze.origin` (`2V9MRA6VSK`) and app `6840801264` ("Origin for Cursor", removed) are
 retired. `dev.gkze.origin` (`3T5BX3PCTV`) was also registered by mistake and is unused.
 
 ### Versioning
